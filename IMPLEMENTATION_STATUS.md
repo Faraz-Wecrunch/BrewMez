@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-03 · Current chunk: 1 complete · Next: 2 (auth and tenancy)
+Last updated: 2026-12-03 · Current chunk: 1 complete (reconciled with spec section 16) · Next: 2 (auth and tenancy)
 
 ## Done
 
@@ -11,35 +11,46 @@ Last updated: 2026-12-03 · Current chunk: 1 complete · Next: 2 (auth and tenan
 - `apps/api`: fail-fast config, pino JSON logging with cookie/auth redaction, request id
   (`X-Request-Id`, proxy value accepted when safe), `GET /healthz` (checks the database),
   `{ data }` / `{ error: { code, message } }` envelope, 404 and error handlers, graceful shutdown.
-- Migrations 001–006, plain SQL, applied by `npm run migrate` (advisory lock, one transaction per
-  file, `schema_migrations`). Verified: all six apply to an empty database, a second run is a no-op.
+- Migrations 001–007, plain SQL, applied by `npm run migrate` (advisory lock, one transaction per
+  file, `schema_migrations`). Verified: all seven apply to an empty database, a second run is a
+  no-op. 007 adds the section 16 amendments: `branch_tax_rules`, payment tax columns, order
+  `short_code`/`business_date`/`source`, branch order counters, close/reopen and settings columns.
 - `packages/shared`: `formatMoney` (minor units, PG BIGINT strings accepted), status/role/station/
   payment/error-code constants, `ERROR_HTTP`, `PERMISSIONS` + `can()` covering the section 11.2
   matrix.
 - Test harness: `brewmez_test` is dropped, recreated and migrated on every run; each test truncates.
-  45 tests pass (25 shared, 20 API). Constraint tests prove the partial unique indexes, CHECKs,
+  47 tests pass (27 shared, 20 API). Constraint tests prove the partial unique indexes, CHECKs,
   case-insensitive email index and RESTRICT foreign keys reject bad data (6.8 items 1, 2, 7, 9).
+- OpenAPI contract (16.9): `packages/shared/openapi/openapi.json`, generated from zod schemas in
+  `packages/shared/src/openapi/`. `npm run openapi:generate` rewrites it, `npm run openapi:check`
+  fails on drift, and the shared test suite checks it on every `npm test`. `/healthz` is documented
+  with 200/503 examples and the shared `ErrorResponse` schema lists every error code. The zod
+  schemas are exported from `@brewmez/shared` for request validation and web types.
 - Live check: server starts from `.env`, `GET /healthz` returns `{"data":{"status":"ok"}}` with a
   pino request line.
 - Canonical seed data and branch settings stored at `docs/pulse-seed-data.md` (76 sellable items,
   option groups with explicit attachment rules, 10 tables, 5 staff, tax rates). It supersedes the
   menu-only note created earlier and is the input for chunk 3.
-- Seed doc checked against chunk 1: the schema already matches it (PKR, Asia/Karachi, Rs. 10,000 cap,
-  16%/8% tax columns, one size per item). The 10 tables and 5 staff are seed rows, not schema.
-  No further migration was needed.
+- Seed doc checked against the schema: PKR, Asia/Karachi, Rs. 10,000 cap, one size per item and the
+  tax-by-method model all match. The 10 tables, 5 staff and tax rates are seed rows (chunk 3), not
+  schema. 001 keeps the spec's `branches.tax_rate_bps` (0 in R1); 007 holds the per-method rates.
 
 ## Next: chunk 2 (auth and tenancy)
 
 Staff login/logout/me, argon2id, lockout, CSRF header check, tenant context, permission middleware,
 audit helper, `create-owner` script, first cross-tenant tests. Spec sections 3, 5, 6.3, 8.2, 11.1–11.4.
+Each new endpoint is added to the OpenAPI registry and the committed `openapi.json` is regenerated.
+
+The CI pipeline itself (install, typecheck, tests, audit, secret scan) is section 12, built with
+chunk 10; `npm test` and `npm run openapi:check` are already the commands it will call.
 
 ## Decisions that differ from the spec
 
-1. **Tax by payment method** (owner update, confirmed in the seed doc): Pulse charges 16% cash and
-   8% card, applied by the payment method chosen at payment time. `branches.tax_rate_bps` is replaced
-   by `tax_rate_cash_bps` (default 1600) and `tax_rate_card_bps` (default 800); no migration is
-   needed for the model itself. The seed doc cites "spec section 16.12" for the exact model, but the
-   spec copy in this repo ends at section 15 — see open question 1.
+1. **Tax by payment method (spec 16.12).** Menu prices exclude tax. At order time `tax_minor` is 0
+   and `total_minor` equals the subtotal; tax is computed at payment from `branch_tax_rules`.
+   `branches.tax_rate_bps` stays per 6.2 but is unused in R1 (0). Rates: cash 1600, card 800,
+   wallet 800 (to confirm), other 1600 (to confirm). `payments` stores `subtotal_minor` and
+   `tax_minor`; `payments.amount_minor` is their sum.
 2. **Order completion** happens on "all tickets served/cancelled" (7.4) and again idempotently when
    the table closes (7.5). Otherwise C5 can never render `Completed`, because closing revokes devices.
 3. **Add `GET /s/orders/:id`** — S2's "View full order" has no endpoint in 8.2.
@@ -48,9 +59,10 @@ audit helper, `create-owner` script, first cross-tenant tests. Spec sections 3, 
    `user_branches` in R1 (one branch, so invisible).
 6. **DDL follows 6.2–6.7 exactly** where it conflicts with 6.1 (no `brand_id` on `item_option_groups`,
    `user_branches`, `order_item_options`), because 6.1 also says the DDL must exist exactly.
-7. **No ORM and no node-pg-migrate**: `pg` plus a ~60-line SQL runner (`src/db/migrate.ts`). The spec
-   allows either; the runner is up-only, advisory-locked, one transaction per file, no checksums
-   (`shortcut:` comment in the file says when to upgrade).
+7. **No ORM; `pg` plus a ~60-line SQL runner** (`src/db/migrate.ts`), not node-pg-migrate. 16.13
+   names node-pg-migrate, but the runner already does plain SQL, advisory lock and one transaction
+   per file, so node-pg-migrate was removed rather than kept as a second unused path. The runner is
+   up-only with no checksums (`shortcut:` comment in the file says when to upgrade).
 8. **Ticket permissions split per 7.4**: `ticket.preparing_ready` = owner/manager/bar/kitchen,
    `ticket.serve` = owner/manager/floor. The 11.2 matrix shows floor on the advance row, but 7.4 says
    floor only marks served; the more specific rule wins.
@@ -68,14 +80,9 @@ audit helper, `create-owner` script, first cross-tenant tests. Spec sections 3, 
 
 ## Open questions
 
-1. **Tax model (blocking chunks 6 and 9).** The seed doc says tax depends on the payment method chosen
-   at payment time and is "modelled as in spec section 16.12". The spec copy in this repo has no
-   section 16, so we need that section before wiring pricing. Specifically:
-   - Whether menu prices already include tax (unconfirmed in the seed doc).
-   - Whether wallet payments take the 8% card rate.
-   - Timing conflict: 7.2 computes `tax_minor` and `total_minor` at order time, while a payment-time
-     rate can only be applied when S4 records the method. Needs 16.12's rule for what the customer
-     bill shows before payment and how `orders.tax_minor` is set or updated.
+1. **Tax assumptions to confirm with Pulse's accountant** (16.11/16.12; not blocking chunks 2–5):
+   wallet takes the card rate (800 bps), other takes 1600 bps, menu prices really exclude tax, and
+   platform totals must match the till. The 16.12 model is implemented as written.
 2. **Staff role split** for the 5 accounts (still to be confirmed with Pulse; needed by chunk 3).
 3. Pulse domain, logo and "Powered by" wording (needed by chunk 11).
 4. Whether `menu.changed` should be published when staff edit the menu only via admin (planned: yes).
@@ -84,6 +91,9 @@ audit helper, `create-owner` script, first cross-tenant tests. Spec sections 3, 
 
 Each file is one transaction; revert in reverse order and only with the pilot stopped.
 
+- 007: `drop table branch_tax_rules, branch_order_counters;` drop the added columns on `payments`,
+  `orders`, `table_sessions`, `users`, `branch_settings` and `branches`, and the three new order
+  indexes. With no data, dropping and recreating `public` is simpler.
 - 006: `drop table audit_log`.
 - 005: `drop table payments, order_tickets, order_item_options, order_items, orders, table_sessions`.
 - 004: `drop table price_history, branch_option_availability, branch_item_availability,
@@ -109,10 +119,12 @@ Each file is one transaction; revert in reverse order and only with the pilot st
 D:\Work\BrewMez\
   package.json  tsconfig.base.json  docker-compose.yml  .env.example  .gitignore
   docs\pulse-seed-data.md
-  packages\shared\src\   money.ts  constants.ts  permissions.ts  index.ts  *.test.ts
+  packages\shared\src\   money.ts  constants.ts  permissions.ts  index.ts
+                            openapi\  schemas.ts  generate.ts  extend-zod.ts  generate.test.ts
+  packages\shared\openapi\openapi.json
   apps\api\
     src\  config.ts  env.ts  logger.ts  app.ts  main.ts
-          db\  pool.ts  migrate.ts  migrations\001..006_*.sql
+          db\  pool.ts  migrate.ts  migrations\001..007_*.sql
           middleware\  request-id.ts  error.ts
     test\  db.ts  fixtures.ts  global-setup.ts  setup-env.ts  db-url.ts  *.test.ts
 ```

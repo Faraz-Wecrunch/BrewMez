@@ -45,7 +45,7 @@ function addLine(
 }
 
 describe('migrations', () => {
-  it('applied all six migrations on a clean database', async () => {
+  it('applied all seven migrations on a clean database', async () => {
     const { rows } = await testPool.query<{ name: string }>(
       'select name from schema_migrations order by name',
     );
@@ -56,6 +56,7 @@ describe('migrations', () => {
       '004_menu.sql',
       '005_orders_billing.sql',
       '006_audit_indexes.sql',
+      '007_amendments.sql',
     ]);
   });
 });
@@ -142,8 +143,8 @@ describe('invariant 6.8.7: money is never negative, quantities are 1 to 20', () 
 
     await rejectsWith(
       testPool.query(
-        `insert into payments (brand_id, branch_id, table_session_id, method, amount_minor, recorded_by)
-         values ($1, $2, $3, 'cash', -1, $4)`,
+        `insert into payments (brand_id, branch_id, table_session_id, method, subtotal_minor, amount_minor, recorded_by)
+         values ($1, $2, $3, 'cash', 0, -1, $4)`,
         [brandId, branchId, sessionId, userId],
       ),
       '23514',
@@ -217,8 +218,8 @@ describe('column constraints', () => {
       testPool.query(
         `insert into orders
            (brand_id, branch_id, table_id, device_session_id, payment_pref,
-            subtotal_minor, total_minor, currency, idempotency_key, expires_at)
-         values ($1, $2, $3, $4, 'bitcoin', 0, 0, 'PKR', 'k', now())`,
+            subtotal_minor, total_minor, currency, idempotency_key, expires_at, short_code, business_date)
+         values ($1, $2, $3, $4, 'bitcoin', 0, 0, 'PKR', 'k', now(), '#2', current_date)`,
         [brandId, branchId, tableId, deviceSessionId],
       ),
       '23514',

@@ -1,0 +1,136 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "BrewMez API",
+    "version": "1.0.0",
+    "description": "R1 API. Every error uses the ErrorResponse envelope."
+  },
+  "components": {
+    "schemas": {
+      "HealthResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "ok"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "validation_failed",
+                  "unauthorized",
+                  "session_expired",
+                  "forbidden",
+                  "device_blocked",
+                  "bill_not_available",
+                  "table_not_found",
+                  "not_found",
+                  "item_unavailable",
+                  "option_unavailable",
+                  "order_not_pending",
+                  "order_expired",
+                  "pending_orders_exist",
+                  "invalid_transition",
+                  "item_invalid",
+                  "size_invalid",
+                  "option_invalid",
+                  "option_rules_violated",
+                  "order_cap_exceeded",
+                  "pending_limit",
+                  "rate_limited",
+                  "internal_error"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "fields": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "parameters": {}
+  },
+  "paths": {
+    "/healthz": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Health check",
+        "description": "Returns ok when the API can reach PostgreSQL.",
+        "responses": {
+          "200": {
+            "description": "API and database are reachable.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "status": "ok"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "internal_error",
+                    "message": "Database unavailable"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {}
+}

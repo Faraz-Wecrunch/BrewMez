@@ -89,8 +89,8 @@ export async function createOrder(input: OrderInput): Promise<string> {
   const { rows } = await testPool.query<{ id: string }>(
     `insert into orders
        (brand_id, branch_id, table_id, device_session_id, status, payment_pref,
-        subtotal_minor, total_minor, currency, idempotency_key, expires_at)
-     values ($1, $2, $3, $4, $5, 'table', 52000, 52000, 'PKR', $6, now() + interval '10 minutes')
+        subtotal_minor, total_minor, currency, idempotency_key, expires_at, short_code, business_date)
+     values ($1, $2, $3, $4, $5, 'table', 52000, 52000, 'PKR', $6, now() + interval '10 minutes', $7, current_date)
      returning id`,
     [
       input.brandId,
@@ -99,6 +99,7 @@ export async function createOrder(input: OrderInput): Promise<string> {
       input.deviceSessionId,
       input.status ?? 'pending',
       input.idempotencyKey ?? randomUUID(),
+      `#${randomUUID()}`,
     ],
   );
   return rows[0]!.id;

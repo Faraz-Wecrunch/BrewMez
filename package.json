@@ -13,6 +13,8 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "migrate": "npm run migrate -w @brewmez/api",
-    "dev": "npm run dev -w @brewmez/api"
+    "dev": "npm run dev -w @brewmez/api",
+    "openapi:generate": "npm run openapi:generate -w @brewmez/shared",
+    "openapi:check": "npm run openapi:check -w @brewmez/shared"
   }
 }
