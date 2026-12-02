@@ -1,0 +1,18 @@
+{
+  "name": "brewmez",
+  "private": true,
+  "version": "0.0.0",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "migrate": "npm run migrate -w @brewmez/api",
+    "dev": "npm run dev -w @brewmez/api"
+  }
+}
