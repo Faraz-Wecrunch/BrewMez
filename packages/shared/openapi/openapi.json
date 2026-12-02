@@ -243,6 +243,1431 @@
         "required": [
           "data"
         ]
+      },
+      "Category": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "station": {
+            "type": "string",
+            "enum": [
+              "bar",
+              "kitchen"
+            ]
+          },
+          "sortOrder": {
+            "type": "integer"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "station",
+          "sortOrder",
+          "active"
+        ]
+      },
+      "ItemSize": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "priceMinor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sortOrder": {
+            "type": "integer"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "itemId",
+          "name",
+          "priceMinor",
+          "sortOrder",
+          "isDefault",
+          "active"
+        ]
+      },
+      "MenuOption": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "groupId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "priceDeltaMinor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sortOrder": {
+            "type": "integer"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "groupId",
+          "name",
+          "priceDeltaMinor",
+          "sortOrder",
+          "active"
+        ]
+      },
+      "OptionGroup": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "minSelect": {
+            "type": "integer"
+          },
+          "maxSelect": {
+            "type": "integer"
+          },
+          "sortOrder": {
+            "type": "integer"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "groupId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "priceDeltaMinor": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "sortOrder": {
+                  "type": "integer"
+                },
+                "active": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "groupId",
+                "name",
+                "priceDeltaMinor",
+                "sortOrder",
+                "active"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "minSelect",
+          "maxSelect",
+          "sortOrder",
+          "active",
+          "options"
+        ]
+      },
+      "MenuItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "imageUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sortOrder": {
+            "type": "integer"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "sizes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "itemId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "priceMinor": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "sortOrder": {
+                  "type": "integer"
+                },
+                "isDefault": {
+                  "type": "boolean"
+                },
+                "active": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "itemId",
+                "name",
+                "priceMinor",
+                "sortOrder",
+                "isDefault",
+                "active"
+              ]
+            }
+          },
+          "optionGroups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "minSelect": {
+                  "type": "integer"
+                },
+                "maxSelect": {
+                  "type": "integer"
+                },
+                "sortOrder": {
+                  "type": "integer"
+                },
+                "active": {
+                  "type": "boolean"
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "groupId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "priceDeltaMinor": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "sortOrder": {
+                        "type": "integer"
+                      },
+                      "active": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "groupId",
+                      "name",
+                      "priceDeltaMinor",
+                      "sortOrder",
+                      "active"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "minSelect",
+                "maxSelect",
+                "sortOrder",
+                "active",
+                "options"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "categoryId",
+          "name",
+          "description",
+          "imageUrl",
+          "sortOrder",
+          "active",
+          "sizes",
+          "optionGroups"
+        ]
+      },
+      "CategoriesResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "station": {
+                  "type": "string",
+                  "enum": [
+                    "bar",
+                    "kitchen"
+                  ]
+                },
+                "sortOrder": {
+                  "type": "integer"
+                },
+                "active": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "station",
+                "sortOrder",
+                "active"
+              ]
+            }
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "CategoryResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              },
+              "station": {
+                "type": "string",
+                "enum": [
+                  "bar",
+                  "kitchen"
+                ]
+              },
+              "sortOrder": {
+                "type": "integer"
+              },
+              "active": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "station",
+              "sortOrder",
+              "active"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "ItemsResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "categoryId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "imageUrl": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sortOrder": {
+                  "type": "integer"
+                },
+                "active": {
+                  "type": "boolean"
+                },
+                "sizes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "itemId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "priceMinor": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "sortOrder": {
+                        "type": "integer"
+                      },
+                      "isDefault": {
+                        "type": "boolean"
+                      },
+                      "active": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "itemId",
+                      "name",
+                      "priceMinor",
+                      "sortOrder",
+                      "isDefault",
+                      "active"
+                    ]
+                  }
+                },
+                "optionGroups": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "minSelect": {
+                        "type": "integer"
+                      },
+                      "maxSelect": {
+                        "type": "integer"
+                      },
+                      "sortOrder": {
+                        "type": "integer"
+                      },
+                      "active": {
+                        "type": "boolean"
+                      },
+                      "options": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "groupId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "priceDeltaMinor": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "sortOrder": {
+                              "type": "integer"
+                            },
+                            "active": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "groupId",
+                            "name",
+                            "priceDeltaMinor",
+                            "sortOrder",
+                            "active"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "minSelect",
+                      "maxSelect",
+                      "sortOrder",
+                      "active",
+                      "options"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "categoryId",
+                "name",
+                "description",
+                "imageUrl",
+                "sortOrder",
+                "active",
+                "sizes",
+                "optionGroups"
+              ]
+            }
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "ItemResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "categoryId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "imageUrl": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sortOrder": {
+                "type": "integer"
+              },
+              "active": {
+                "type": "boolean"
+              },
+              "sizes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "itemId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "priceMinor": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "sortOrder": {
+                      "type": "integer"
+                    },
+                    "isDefault": {
+                      "type": "boolean"
+                    },
+                    "active": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "itemId",
+                    "name",
+                    "priceMinor",
+                    "sortOrder",
+                    "isDefault",
+                    "active"
+                  ]
+                }
+              },
+              "optionGroups": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "minSelect": {
+                      "type": "integer"
+                    },
+                    "maxSelect": {
+                      "type": "integer"
+                    },
+                    "sortOrder": {
+                      "type": "integer"
+                    },
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "options": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "groupId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "priceDeltaMinor": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "sortOrder": {
+                            "type": "integer"
+                          },
+                          "active": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "groupId",
+                          "name",
+                          "priceDeltaMinor",
+                          "sortOrder",
+                          "active"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "minSelect",
+                    "maxSelect",
+                    "sortOrder",
+                    "active",
+                    "options"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "id",
+              "categoryId",
+              "name",
+              "description",
+              "imageUrl",
+              "sortOrder",
+              "active",
+              "sizes",
+              "optionGroups"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "ItemSizeResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "itemId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              },
+              "priceMinor": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sortOrder": {
+                "type": "integer"
+              },
+              "isDefault": {
+                "type": "boolean"
+              },
+              "active": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "itemId",
+              "name",
+              "priceMinor",
+              "sortOrder",
+              "isDefault",
+              "active"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "OptionGroupsResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "minSelect": {
+                  "type": "integer"
+                },
+                "maxSelect": {
+                  "type": "integer"
+                },
+                "sortOrder": {
+                  "type": "integer"
+                },
+                "active": {
+                  "type": "boolean"
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "groupId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "priceDeltaMinor": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "sortOrder": {
+                        "type": "integer"
+                      },
+                      "active": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "groupId",
+                      "name",
+                      "priceDeltaMinor",
+                      "sortOrder",
+                      "active"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "minSelect",
+                "maxSelect",
+                "sortOrder",
+                "active",
+                "options"
+              ]
+            }
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "OptionGroupResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              },
+              "minSelect": {
+                "type": "integer"
+              },
+              "maxSelect": {
+                "type": "integer"
+              },
+              "sortOrder": {
+                "type": "integer"
+              },
+              "active": {
+                "type": "boolean"
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "groupId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "priceDeltaMinor": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "sortOrder": {
+                      "type": "integer"
+                    },
+                    "active": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "groupId",
+                    "name",
+                    "priceDeltaMinor",
+                    "sortOrder",
+                    "active"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "minSelect",
+              "maxSelect",
+              "sortOrder",
+              "active",
+              "options"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "MenuOptionResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "groupId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              },
+              "priceDeltaMinor": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sortOrder": {
+                "type": "integer"
+              },
+              "active": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "groupId",
+              "name",
+              "priceDeltaMinor",
+              "sortOrder",
+              "active"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "CreateCategoryRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "station": {
+            "type": "string",
+            "enum": [
+              "bar",
+              "kitchen"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "station"
+        ],
+        "additionalProperties": false
+      },
+      "UpdateCategoryRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "station": {
+            "type": "string",
+            "enum": [
+              "bar",
+              "kitchen"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReorderCategoriesRequest": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "minItems": 1,
+            "maxItems": 200
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "additionalProperties": false
+      },
+      "CreateItemRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "imageUrl": {
+            "type": "string",
+            "maxLength": 2048,
+            "format": "uri"
+          },
+          "sizes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "priceMinor": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "isDefault": {
+                  "type": "boolean"
+                },
+                "sortOrder": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "name",
+                "priceMinor"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 20
+          }
+        },
+        "required": [
+          "name",
+          "categoryId",
+          "sizes"
+        ],
+        "additionalProperties": false
+      },
+      "UpdateItemRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 1000
+          },
+          "imageUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2048,
+            "format": "uri"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "optionGroupIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 50
+          }
+        },
+        "additionalProperties": false
+      },
+      "AddItemSizeRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "priceMinor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "name",
+          "priceMinor"
+        ],
+        "additionalProperties": false
+      },
+      "UpdateItemSizeRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "priceMinor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateOptionGroupRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "minSelect": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "maxSelect": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sortOrder": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "UpdateOptionGroupRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "minSelect": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "maxSelect": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sortOrder": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateOptionRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "priceDeltaMinor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sortOrder": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "name",
+          "priceDeltaMinor"
+        ],
+        "additionalProperties": false
+      },
+      "UpdateOptionRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "priceDeltaMinor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sortOrder": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AvailabilityRequest": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "available"
+        ],
+        "additionalProperties": false
+      },
+      "AvailabilityResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "categoryName": {
+                      "type": "string"
+                    },
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "available": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "categoryName",
+                    "active",
+                    "available"
+                  ]
+                }
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "groupName": {
+                      "type": "string"
+                    },
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "available": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "groupName",
+                    "active",
+                    "available"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "items",
+              "options"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "AvailabilityUpdateResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "available": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "available"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
       }
     },
     "parameters": {}
@@ -576,6 +2001,1907 @@
                   "error": {
                     "code": "unauthorized",
                     "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/a/categories": {
+      "get": {
+        "tags": [
+          "admin menu"
+        ],
+        "summary": "List categories",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Categories in display order.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "id": "0b6f7a8c-1d2e-4f30-9a4b-5c6d7e8f9a0b",
+                      "name": "Hot Drinks",
+                      "station": "bar",
+                      "sortOrder": 0,
+                      "active": true
+                    }
+                  ]
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CategoriesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin menu"
+        ],
+        "summary": "Create a category",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCategoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Category created.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "id": "0b6f7a8c-1d2e-4f30-9a4b-5c6d7e8f9a0b",
+                    "name": "Hot Drinks",
+                    "station": "bar",
+                    "sortOrder": 0,
+                    "active": true
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body failed validation.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_failed",
+                    "message": "Invalid request"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/a/categories/{id}": {
+      "patch": {
+        "tags": [
+          "admin menu"
+        ],
+        "summary": "Update a category",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCategoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Category updated.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "id": "0b6f7a8c-1d2e-4f30-9a4b-5c6d7e8f9a0b",
+                    "name": "Hot Drinks",
+                    "station": "bar",
+                    "sortOrder": 0,
+                    "active": true
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body failed validation.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_failed",
+                    "message": "Invalid request"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such category in this brand.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Category not found"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/a/categories/reorder": {
+      "post": {
+        "tags": [
+          "admin menu"
+        ],
+        "summary": "Reorder categories",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderCategoriesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Categories in their new order.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "id": "0b6f7a8c-1d2e-4f30-9a4b-5c6d7e8f9a0b",
+                      "name": "Hot Drinks",
+                      "station": "bar",
+                      "sortOrder": 0,
+                      "active": true
+                    }
+                  ]
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CategoriesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body failed validation.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_failed",
+                    "message": "Invalid request"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "An id is not a category of this brand.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Category not found"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/a/items": {
+      "get": {
+        "tags": [
+          "admin menu"
+        ],
+        "summary": "List items with sizes and option groups",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every item of the brand.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "id": "2d8f9a0e-3f4a-4b52-9c6d-7e8f9a0b1c2d",
+                      "categoryId": "0b6f7a8c-1d2e-4f30-9a4b-5c6d7e8f9a0b",
+                      "name": "Cappuccino",
+                      "description": null,
+                      "imageUrl": null,
+                      "sortOrder": 5,
+                      "active": true,
+                      "sizes": [
+                        {
+                          "id": "1c7f8a9d-2e3f-4a41-8b5c-6d7e8f9a0b1c",
+                          "itemId": "2d8f9a0e-3f4a-4b52-9c6d-7e8f9a0b1c2d",
+                          "name": "Regular",
+                          "priceMinor": 52000,
+                          "sortOrder": 0,
+                          "isDefault": true,
+                          "active": true
+                        }
+                      ],
+                      "optionGroups": [
+                        {
+                          "id": "4f0a1b2c-5b6c-4d74-9e8f-9a0b1c2d3e4f",
+                          "name": "Milk",
+                          "minSelect": 0,
+                          "maxSelect": 1,
+                          "sortOrder": 0,
+                          "active": true,
+                          "options": [
+                            {
+                              "id": "3e9f0a1f-4a5b-4c63-8d7e-8f9a0b1c2d3e",
+                              "groupId": "4f0a1b2c-5b6c-4d74-9e8f-9a0b1c2d3e4f",
+                              "name": "Oat Milk",
+                              "priceDeltaMinor": 50000,
+                              "sortOrder": 4,
+                              "active": true
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ItemsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin menu"
+        ],
+        "summary": "Create an item with at least one size",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateItemRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Item created.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "id": "2d8f9a0e-3f4a-4b52-9c6d-7e8f9a0b1c2d",
+                    "categoryId": "0b6f7a8c-1d2e-4f30-9a4b-5c6d7e8f9a0b",
+                    "name": "Cappuccino",
+                    "description": null,
+                    "imageUrl": null,
+                    "sortOrder": 5,
+                    "active": true,
+                    "sizes": [
+                      {
+                        "id": "1c7f8a9d-2e3f-4a41-8b5c-6d7e8f9a0b1c",
+                        "itemId": "2d8f9a0e-3f4a-4b52-9c6d-7e8f9a0b1c2d",
+                        "name": "Regular",
+                        "priceMinor": 52000,
+                        "sortOrder": 0,
+                        "isDefault": true,
+                        "active": true
+                      }
+                    ],
+                    "optionGroups": [
+                      {
+                        "id": "4f0a1b2c-5b6c-4d74-9e8f-9a0b1c2d3e4f",
+                        "name": "Milk",
+                        "minSelect": 0,
+                        "maxSelect": 1,
+                        "sortOrder": 0,
+                        "active": true,
+                        "options": [
+                          {
+                            "id": "3e9f0a1f-4a5b-4c63-8d7e-8f9a0b1c2d3e",
+                            "groupId": "4f0a1b2c-5b6c-4d74-9e8f-9a0b1c2d3e4f",
+                            "name": "Oat Milk",
+                            "priceDeltaMinor": 50000,
+                            "sortOrder": 4,
+                            "active": true
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ItemResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body failed validation, or more than one size is marked default.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_failed",
+                    "message": "Invalid request"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such category in this brand.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Category not found"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/a/items/{id}": {
+      "get": {
+        "tags": [
+          "admin menu"
+        ],
+        "summary": "Read one item",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The item.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "id": "2d8f9a0e-3f4a-4b52-9c6d-7e8f9a0b1c2d",
+                    "categoryId": "0b6f7a8c-1d2e-4f30-9a4b-5c6d7e8f9a0b",
+                    "name": "Cappuccino",
+                    "description": null,
+                    "imageUrl": null,
+                    "sortOrder": 5,
+                    "active": true,
+                    "sizes": [
+                      {
+                        "id": "1c7f8a9d-2e3f-4a41-8b5c-6d7e8f9a0b1c",
+                        "itemId": "2d8f9a0e-3f4a-4b52-9c6d-7e8f9a0b1c2d",
+                        "name": "Regular",
+                        "priceMinor": 52000,
+                        "sortOrder": 0,
+                        "isDefault": true,
+                        "active": true
+                      }
+                    ],
+                    "optionGroups": [
+                      {
+                        "id": "4f0a1b2c-5b6c-4d74-9e8f-9a0b1c2d3e4f",
+                        "name": "Milk",
+                        "minSelect": 0,
+                        "maxSelect": 1,
+                        "sortOrder": 0,
+                        "active": true,
+                        "options": [
+                          {
+                            "id": "3e9f0a1f-4a5b-4c63-8d7e-8f9a0b1c2d3e",
+                            "groupId": "4f0a1b2c-5b6c-4d74-9e8f-9a0b1c2d3e4f",
+                            "name": "Oat Milk",
+                            "priceDeltaMinor": 50000,
+                            "sortOrder": 4,
+                            "active": true
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ItemResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such item in this brand.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Item not found"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "admin menu"
+        ],
+        "summary": "Update an item and its attached option groups",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateItemRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Item updated.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "id": "2d8f9a0e-3f4a-4b52-9c6d-7e8f9a0b1c2d",
+                    "categoryId": "0b6f7a8c-1d2e-4f30-9a4b-5c6d7e8f9a0b",
+                    "name": "Cappuccino",
+                    "description": null,
+                    "imageUrl": null,
+                    "sortOrder": 5,
+                    "active": true,
+                    "sizes": [
+                      {
+                        "id": "1c7f8a9d-2e3f-4a41-8b5c-6d7e8f9a0b1c",
+                        "itemId": "2d8f9a0e-3f4a-4b52-9c6d-7e8f9a0b1c2d",
+                        "name": "Regular",
+                        "priceMinor": 52000,
+                        "sortOrder": 0,
+                        "isDefault": true,
+                        "active": true
+                      }
+                    ],
+                    "optionGroups": [
+                      {
+                        "id": "4f0a1b2c-5b6c-4d74-9e8f-9a0b1c2d3e4f",
+                        "name": "Milk",
+                        "minSelect": 0,
+                        "maxSelect": 1,
+                        "sortOrder": 0,
+                        "active": true,
+                        "options": [
+                          {
+                            "id": "3e9f0a1f-4a5b-4c63-8d7e-8f9a0b1c2d3e",
+                            "groupId": "4f0a1b2c-5b6c-4d74-9e8f-9a0b1c2d3e4f",
+                            "name": "Oat Milk",
+                            "priceDeltaMinor": 50000,
+                            "sortOrder": 4,
+                            "active": true
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ItemResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body failed validation.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_failed",
+                    "message": "Invalid request"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such item, category or option group in this brand.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Item not found"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/a/items/{id}/sizes": {
+      "post": {
+        "tags": [
+          "admin menu"
+        ],
+        "summary": "Add a size to an item",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddItemSizeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Size created.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "id": "1c7f8a9d-2e3f-4a41-8b5c-6d7e8f9a0b1c",
+                    "itemId": "2d8f9a0e-3f4a-4b52-9c6d-7e8f9a0b1c2d",
+                    "name": "Regular",
+                    "priceMinor": 52000,
+                    "sortOrder": 0,
+                    "isDefault": true,
+                    "active": true
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ItemSizeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body failed validation.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_failed",
+                    "message": "Invalid request"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such item in this brand.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Item not found"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/a/sizes/{id}": {
+      "patch": {
+        "tags": [
+          "admin menu"
+        ],
+        "summary": "Update a size",
+        "description": "A price change writes a price_history row and a menu.price_changed audit row in the same transaction.",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateItemSizeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Size updated.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "id": "1c7f8a9d-2e3f-4a41-8b5c-6d7e8f9a0b1c",
+                    "itemId": "2d8f9a0e-3f4a-4b52-9c6d-7e8f9a0b1c2d",
+                    "name": "Regular",
+                    "priceMinor": 52000,
+                    "sortOrder": 0,
+                    "isDefault": true,
+                    "active": true
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ItemSizeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body failed validation.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_failed",
+                    "message": "Invalid request"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such size in this brand.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Size not found"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/a/option-groups": {
+      "get": {
+        "tags": [
+          "admin menu"
+        ],
+        "summary": "List option groups with their options",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Option groups in display order.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "id": "4f0a1b2c-5b6c-4d74-9e8f-9a0b1c2d3e4f",
+                      "name": "Milk",
+                      "minSelect": 0,
+                      "maxSelect": 1,
+                      "sortOrder": 0,
+                      "active": true,
+                      "options": [
+                        {
+                          "id": "3e9f0a1f-4a5b-4c63-8d7e-8f9a0b1c2d3e",
+                          "groupId": "4f0a1b2c-5b6c-4d74-9e8f-9a0b1c2d3e4f",
+                          "name": "Oat Milk",
+                          "priceDeltaMinor": 50000,
+                          "sortOrder": 4,
+                          "active": true
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OptionGroupsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin menu"
+        ],
+        "summary": "Create an option group",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOptionGroupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Option group created.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "id": "4f0a1b2c-5b6c-4d74-9e8f-9a0b1c2d3e4f",
+                    "name": "Milk",
+                    "minSelect": 0,
+                    "maxSelect": 1,
+                    "sortOrder": 0,
+                    "active": true,
+                    "options": [
+                      {
+                        "id": "3e9f0a1f-4a5b-4c63-8d7e-8f9a0b1c2d3e",
+                        "groupId": "4f0a1b2c-5b6c-4d74-9e8f-9a0b1c2d3e4f",
+                        "name": "Oat Milk",
+                        "priceDeltaMinor": 50000,
+                        "sortOrder": 4,
+                        "active": true
+                      }
+                    ]
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OptionGroupResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body failed validation, or minSelect exceeds maxSelect.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_failed",
+                    "message": "Invalid request"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/a/option-groups/{id}": {
+      "patch": {
+        "tags": [
+          "admin menu"
+        ],
+        "summary": "Update an option group",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOptionGroupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Option group updated.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "id": "4f0a1b2c-5b6c-4d74-9e8f-9a0b1c2d3e4f",
+                    "name": "Milk",
+                    "minSelect": 0,
+                    "maxSelect": 1,
+                    "sortOrder": 0,
+                    "active": true,
+                    "options": [
+                      {
+                        "id": "3e9f0a1f-4a5b-4c63-8d7e-8f9a0b1c2d3e",
+                        "groupId": "4f0a1b2c-5b6c-4d74-9e8f-9a0b1c2d3e4f",
+                        "name": "Oat Milk",
+                        "priceDeltaMinor": 50000,
+                        "sortOrder": 4,
+                        "active": true
+                      }
+                    ]
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OptionGroupResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body failed validation, or minSelect exceeds maxSelect.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_failed",
+                    "message": "Invalid request"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such option group in this brand.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Option group not found"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/a/option-groups/{id}/options": {
+      "post": {
+        "tags": [
+          "admin menu"
+        ],
+        "summary": "Add an option to a group",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOptionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Option created.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "id": "3e9f0a1f-4a5b-4c63-8d7e-8f9a0b1c2d3e",
+                    "groupId": "4f0a1b2c-5b6c-4d74-9e8f-9a0b1c2d3e4f",
+                    "name": "Oat Milk",
+                    "priceDeltaMinor": 50000,
+                    "sortOrder": 4,
+                    "active": true
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MenuOptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body failed validation.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_failed",
+                    "message": "Invalid request"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such option group in this brand.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Option group not found"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/a/options/{id}": {
+      "patch": {
+        "tags": [
+          "admin menu"
+        ],
+        "summary": "Update an option",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOptionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Option updated.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "id": "3e9f0a1f-4a5b-4c63-8d7e-8f9a0b1c2d3e",
+                    "groupId": "4f0a1b2c-5b6c-4d74-9e8f-9a0b1c2d3e4f",
+                    "name": "Oat Milk",
+                    "priceDeltaMinor": 50000,
+                    "sortOrder": 4,
+                    "active": true
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MenuOptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body failed validation.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_failed",
+                    "message": "Invalid request"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such option in this brand.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Option not found"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/s/items/{id}/availability": {
+      "post": {
+        "tags": [
+          "availability"
+        ],
+        "summary": "Mark an item sold out or available",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AvailabilityRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Availability stored for the staff member’s branch.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "id": "2d8f9a0e-3f4a-4b52-9c6d-7e8f9a0b1c2d",
+                    "available": false
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AvailabilityUpdateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body failed validation.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_failed",
+                    "message": "Invalid request"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such item in this brand.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Item not found"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/s/options/{id}/availability": {
+      "post": {
+        "tags": [
+          "availability"
+        ],
+        "summary": "Mark an option sold out or available",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AvailabilityRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Availability stored for the staff member’s branch.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "id": "3e9f0a1f-4a5b-4c63-8d7e-8f9a0b1c2d3e",
+                    "available": false
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AvailabilityUpdateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body failed validation.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_failed",
+                    "message": "Invalid request"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such option in this brand.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Option not found"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/s/availability": {
+      "get": {
+        "tags": [
+          "availability"
+        ],
+        "summary": "List item and option availability",
+        "description": "Supports a q search on the name. No stored row means available.",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Items and options with their current availability.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "items": [
+                      {
+                        "id": "2d8f9a0e-3f4a-4b52-9c6d-7e8f9a0b1c2d",
+                        "name": "Cappuccino",
+                        "categoryName": "Hot Drinks",
+                        "active": true,
+                        "available": false
+                      }
+                    ],
+                    "options": [
+                      {
+                        "id": "3e9f0a1f-4a5b-4c63-8d7e-8f9a0b1c2d3e",
+                        "name": "Oat Milk",
+                        "groupName": "Milk",
+                        "active": true,
+                        "available": true
+                      }
+                    ]
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AvailabilityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Query failed validation.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_failed",
+                    "message": "Invalid request"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
                   }
                 },
                 "schema": {

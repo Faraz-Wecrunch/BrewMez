@@ -8,7 +8,9 @@ import { logger } from './logger.js';
 import { errorHandler, notFound } from './middleware/error.js';
 import { requestId } from './middleware/request-id.js';
 import { csrfProtection, securityHeaders } from './middleware/security.js';
+import { authenticate } from './middleware/auth.js';
 import { authRouter } from './modules/auth/routes.js';
+import { adminMenuRouter, availabilityRouter } from './modules/menu/routes.js';
 
 export const app = express();
 app.disable('x-powered-by');
@@ -39,6 +41,8 @@ app.get('/healthz', async (req, res) => {
 });
 
 app.use('/api/s/auth', authRouter);
+app.use('/api/a', authenticate, adminMenuRouter);
+app.use('/api/s', authenticate, availabilityRouter);
 
 app.use(notFound);
 app.use(errorHandler);

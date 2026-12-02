@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "migrate": "tsx src/db/migrate.ts",
+    "seed-pulse": "tsx scripts/seed-pulse.ts",
     "create-owner": "tsx scripts/create-owner.ts",
     "reset-owner-password": "tsx scripts/reset-owner-password.ts"
   },

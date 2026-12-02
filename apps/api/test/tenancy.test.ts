@@ -1,8 +1,9 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { pool } from '../src/db/pool.js';
 import { resetLoginRateLimiter } from '../src/modules/auth/login-limiter.js';
-import { createTenant } from './auth-fixtures.js';
+import { CSRF_HEADERS, createTenant } from './auth-fixtures.js';
 import { resetDb, testPool } from './db.js';
+import { createItem } from './fixtures.js';
 
 afterAll(async () => {
   await pool.end();
@@ -51,5 +52,27 @@ describe('tenant isolation', () => {
     const response = await first.agent.get('/api/s/auth/me');
     expect(response.body.data.user.id).toBe(first.userId);
     expect(response.body.data.user.id).not.toBe(second.userId);
+  });
+
+  it('never touches another brand through menu or availability ids', async () => {
+    const first = await createTenant('owner');
+    const second = await createTenant('owner');
+    const { itemId, sizeId } = await createItem(first.brandId);
+
+    expect((await second.agent.get('/api/a/items')).body.data).toEqual([]);
+
+    const priceEdit = await second.agent
+      .patch(`/api/a/sizes/${sizeId}`)
+      .set(CSRF_HEADERS)
+      .send({ priceMinor: 1 });
+    expect(priceEdit.status).toBe(404);
+
+    const soldOut = await second.agent
+      .post(`/api/s/items/${itemId}/availability`)
+      .set(CSRF_HEADERS)
+      .send({ available: false });
+    expect(soldOut.status).toBe(404);
+
+    expect((await second.agent.get('/api/s/availability')).body.data.items).toEqual([]);
   });
 });

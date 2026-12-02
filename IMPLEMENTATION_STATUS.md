@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-03 · Current chunk: 2 complete · Next: 3 (menu API and seed)
+Last updated: 2026-12-03 · Current chunk: 3 complete · Next: 4 (admin UI)
 
 ## Done
 
@@ -53,8 +53,8 @@ Last updated: 2026-12-03 · Current chunk: 2 complete · Next: 3 (menu API and s
   written to `audit_log` (`login.succeeded`, `login.failed`).
 - Forced change (16.8): `must_change_password` is returned by login/me, the change-password route
   clears it and revokes every other session, and `rejectPasswordChangePending` returns
-  `password_change_required` when mounted. It is not mounted yet because no other staff routes
-  exist; chunks 3+ add it after `authenticate`.
+  `password_change_required` when mounted. Chunk 3 mounts it after `authenticate` on every menu
+  router.
 - Request hardening (11.4): helmet with the CSP (default-src self, img-src self data https,
   connect-src self, frame-ancestors none), 2-year HSTS, referrer no-referrer; every non-GET needs
   `X-Requested-By: web` and a matching Origin or Referer, and a JSON content type; JSON body limit
@@ -73,13 +73,40 @@ Last updated: 2026-12-03 · Current chunk: 2 complete · Next: 3 (menu API and s
 - Tests: 51 API (up from 20) and 27 shared. No migration was needed; `must_change_password` was
   already in 007.
 
-## Next: chunk 3 (menu API and seed)
+### Chunk 3 — menu API and seed
 
-Categories, items, sizes, option groups, options, price history, availability, `seed-pulse`
-script. Done when: the seed runs twice without duplicates, Pulse prices are correct in minor
-units, a price edit writes history and audit. Spec sections 6.5, 6.9, 8.3 plus
-`docs/pulse-seed-data.md`. Each new endpoint goes into the OpenAPI registry and the committed
-`openapi.json` is regenerated.
+- 18 menu routes. Under `/api/a` behind `authenticate`, `rejectPasswordChangePending` and
+  `requirePermission('menu.edit')`: categories (list, create, patch, reorder), items (list with
+  sizes and attached option groups, create with at least one size, read, patch, add size), sizes
+  (patch), option groups (list, create, patch, add option) and options (patch). Under `/api/s`
+  behind `availability.toggle`: mark an item or option sold out, and list items/options with
+  branch availability plus a `q` name search. All 18 are in the OpenAPI contract.
+- A price change on `PATCH /api/a/sizes/:id` writes `price_history` and a `menu.price_changed`
+  audit row in the same transaction; renaming a size or editing other fields writes neither.
+  Only one size per item can be the default: create and add-size move the default atomically.
+- Availability writes are branch/brand scoped and default to available when no row exists.
+  Owner, manager, floor, bar and kitchen can toggle; management of the menu itself stays with
+  owner and manager. Every menu query filters by `brand_id`.
+- `npm run seed-pulse` imports the canonical menu from `docs/pulse-seed-data.md`: 9 categories,
+  76 items (one size each), 4 option groups with 16 options, the 66 documented item/option-group
+  links, 10 tables with random QR tokens, branch settings, the four tax rules and one owner
+  (`OWNER_EMAIL`/`OWNER_PASSWORD`, forced password change). A second run changes no counts,
+  leaves an edited price alone and does not create a second owner.
+- The cross-tenant harness now probes the item list, a foreign price edit and a foreign sold-out
+  toggle. Menu tests cover the role matrix, default-size handling, price history and audit,
+  option editing, availability listing and validation errors; the seed test asserts all counts,
+  spot prices in minor units, the attachment matrix and table/tax rows.
+- Tests: 63 API (up from 51) and 27 shared. No migration was needed; 004 already has the menu
+  tables.
+
+## Next: chunk 4 (admin UI)
+
+Screens A2–A7. Done when an owner can build and edit the whole menu, add tables, download QR
+images and add staff. Spec 10.3 and 8.3. This needs the web app (`apps/web`, not created yet)
+plus the admin endpoints chunk 3 did not build: `GET, POST /tables`, `PATCH /tables/:id`,
+`POST /tables/:id/rotate-qr`, `GET /tables/:id/qr.png`, `GET, POST /users`, `PATCH /users/:id`,
+`POST /users/:id/reset-password` and `POST /users/:id/revoke-sessions`. The menu endpoints
+against `menu.edit` are ready for A2–A5; A6 (tables/QR) and A7 (staff) need those routes.
 
 The CI pipeline itself (install, typecheck, tests, audit, secret scan) is section 12, built with
 chunk 10; `npm test` and `npm run openapi:check` are already the commands it will call.
@@ -134,13 +161,30 @@ chunk 10; `npm test` and `npm run openapi:check` are already the commands it wil
 19. **`create-owner` requires an existing brand** (uses the only brand or `--brand-slug`); brand
     and branch rows are created by the chunk 3 seed. This keeps the script from inventing tenant
     data.
+20. **`seed-pulse` mirrors `docs/pulse-seed-data.md` inline** instead of parsing the markdown at
+    runtime (16.13 says the script "reads from" the doc). Rupee prices become minor units. Running
+    it again only fills gaps: it never duplicates rows, never overwrites a price or option delta
+    edited in the admin, and never re-enables a retired item. Update the doc and the script
+    together when the menu changes.
+21. **Menu JSON keeps money as integer minor units** (numbers, not strings). PostgreSQL BIGINT
+    comes back as a string, so the menu repository converts it to a number at the edge; request
+    and response types are the shared zod schemas in `packages/shared`.
+22. **Availability is written to `req.staff.branchIds[0]`** because R1 runs one branch per brand.
+    The route checks the staff session, `availability.toggle` and brand ownership of the item or
+    option. A `shortcut:` comment in `menu/routes.ts` marks the upgrade point for multi-branch.
+23. **Only price edits inside the menu API are audited** (`menu.price_changed` with old/new minor
+    units and the item id). Category, item, size-name, option-group and option edits are not
+    audited individually; publishing `menu.changed` on any menu edit is still open question 4.
+    Seed updates are install-time data, not edits, so they write no history.
 
 ## Open questions
 
 1. **Tax assumptions to confirm with Pulse's accountant** (16.11/16.12; not blocking chunks 2–5):
    wallet takes the card rate (800 bps), other takes 1600 bps, menu prices really exclude tax, and
    platform totals must match the till. The 16.12 model is implemented as written.
-2. **Staff role split** for the 5 accounts (still to be confirmed with Pulse; needed by chunk 3).
+2. **Staff role split** for the 5 accounts (still to be confirmed with Pulse). The chunk 3 seed
+   creates only the owner, as 6.9 specifies; the other four accounts wait for the confirmed
+   roles and chunk 4's `POST /a/users`.
 3. Pulse domain, logo and "Powered by" wording (needed by chunk 11).
 4. Whether `menu.changed` should be published when staff edit the menu only via admin (planned: yes).
 
@@ -159,7 +203,7 @@ Each file is one transaction; revert in reverse order and only with the pilot st
 - 002: `drop table staff_sessions, user_branches, users`.
 - 001: `drop table branch_settings, branches, brands`.
 - Then `delete from schema_migrations where name = '<file>'` (or drop `schema_migrations`).
-- Chunk 2 added no migration, so it has no rollback note.
+- Chunks 2 and 3 added no migration, so they have no rollback note.
 
 ## Environment notes
 
@@ -182,12 +226,14 @@ D:\Work\BrewMez\
                             openapi\  schemas.ts  generate.ts  extend-zod.ts  generate.test.ts
   packages\shared\openapi\openapi.json
   apps\api\
-    scripts\  create-owner.ts  reset-owner-password.ts
+    scripts\  create-owner.ts  reset-owner-password.ts  seed-pulse.ts
     src\  config.ts  env.ts  logger.ts  app.ts  main.ts  audit.ts  validation.ts
           db\  pool.ts  migrate.ts  tx.ts  migrations\001..007_*.sql
           middleware\  request-id.ts  error.ts  auth.ts  security.ts
           modules\auth\  password.ts  session.ts  login-limiter.ts  repository.ts
                           service.ts  routes.ts
+          modules\menu\  repository.ts  service.ts  routes.ts
     test\  db.ts  fixtures.ts  auth-fixtures.ts  global-setup.ts  setup-env.ts  db-url.ts
-           auth.test.ts  permissions.test.ts  tenancy.test.ts  scripts.test.ts  *.test.ts
+           auth.test.ts  menu.test.ts  seed.test.ts  permissions.test.ts  tenancy.test.ts
+           scripts.test.ts  constraints.test.ts  health.test.ts
 ```
