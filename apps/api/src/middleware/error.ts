@@ -32,6 +32,16 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, _next) => {
     return;
   }
 
+  const type = (error as { type?: string }).type;
+  if (type === 'entity.parse.failed') {
+    res.status(400).json({ error: { code: 'validation_failed', message: 'Invalid JSON body' } });
+    return;
+  }
+  if (type === 'entity.too.large') {
+    res.status(413).json({ error: { code: 'validation_failed', message: 'Body too large' } });
+    return;
+  }
+
   logger.error({ err: error, reqId: req.id }, 'unhandled error');
   res.status(500).json({
     error: { code: 'internal_error', message: 'Something went wrong' },

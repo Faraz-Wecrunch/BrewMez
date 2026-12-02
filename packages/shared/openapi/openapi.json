@@ -6,6 +6,14 @@
     "description": "R1 API. Every error uses the ErrorResponse envelope."
   },
   "components": {
+    "securitySchemes": {
+      "staffSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "ss",
+        "description": "Staff session cookie, set by POST /api/s/auth/login."
+      }
+    },
     "schemas": {
       "HealthResponse": {
         "type": "object",
@@ -42,6 +50,7 @@
                   "unauthorized",
                   "session_expired",
                   "forbidden",
+                  "password_change_required",
                   "device_blocked",
                   "bill_not_available",
                   "table_not_found",
@@ -84,6 +93,156 @@
         "required": [
           "error"
         ]
+      },
+      "LoginRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 320,
+            "format": "email"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "additionalProperties": false
+      },
+      "ChangePasswordRequest": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "newPassword": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ],
+        "additionalProperties": false
+      },
+      "AuthSessionResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "user": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "owner",
+                      "manager",
+                      "floor",
+                      "bar",
+                      "kitchen"
+                    ]
+                  },
+                  "mustChangePassword": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "email",
+                  "name",
+                  "role",
+                  "mustChangePassword"
+                ]
+              },
+              "brand": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              },
+              "branches": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "user",
+              "brand",
+              "branches"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "OkResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              }
+            },
+            "required": [
+              "ok"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
       }
     },
     "parameters": {}
@@ -120,6 +279,303 @@
                   "error": {
                     "code": "internal_error",
                     "message": "Database unavailable"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/s/auth/login": {
+      "post": {
+        "tags": [
+          "staff auth"
+        ],
+        "summary": "Staff login",
+        "description": "Checks email and password, then sets the httpOnly ss session cookie. Five failed attempts lock the account for 15 minutes; 20 attempts per 15 minutes per IP are allowed.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "user": {
+                      "id": "7f1c9e2a-4b3d-4c5e-8f6a-1b2c3d4e5f60",
+                      "email": "owner@pulse.pk",
+                      "name": "Pulse Owner",
+                      "role": "owner",
+                      "mustChangePassword": false
+                    },
+                    "brand": {
+                      "id": "3a2b1c0d-9e8f-4a7b-8c6d-5e4f3a2b1c0d",
+                      "name": "Pulse Coffee"
+                    },
+                    "branches": [
+                      {
+                        "id": "5e4f3a2b-1c0d-4e8f-9a7b-6c5d4e3f2a1b",
+                        "name": "Pulse Gulberg"
+                      }
+                    ]
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSessionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body failed validation.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_failed",
+                    "message": "Invalid request"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Wrong email or password, or the account is locked.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Invalid email or password"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing CSRF header or a foreign origin.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "Request rejected"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many login attempts from this IP.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "rate_limited",
+                    "message": "Too many login attempts, try again later"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/s/auth/logout": {
+      "post": {
+        "tags": [
+          "staff auth"
+        ],
+        "summary": "Staff logout",
+        "description": "Revokes the current session and clears the ss cookie.",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signed out.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "ok": true
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/s/auth/me": {
+      "get": {
+        "tags": [
+          "staff auth"
+        ],
+        "summary": "Current staff session",
+        "description": "Returns the user, role, brand and the branches this user can work in.",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "user": {
+                      "id": "7f1c9e2a-4b3d-4c5e-8f6a-1b2c3d4e5f60",
+                      "email": "owner@pulse.pk",
+                      "name": "Pulse Owner",
+                      "role": "owner",
+                      "mustChangePassword": false
+                    },
+                    "brand": {
+                      "id": "3a2b1c0d-9e8f-4a7b-8c6d-5e4f3a2b1c0d",
+                      "name": "Pulse Coffee"
+                    },
+                    "branches": [
+                      {
+                        "id": "5e4f3a2b-1c0d-4e8f-9a7b-6c5d4e3f2a1b",
+                        "name": "Pulse Gulberg"
+                      }
+                    ]
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSessionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/s/auth/change-password": {
+      "post": {
+        "tags": [
+          "staff auth"
+        ],
+        "summary": "Change own password",
+        "description": "Requires the current password and a new password of at least 10 characters. Clears must_change_password and revokes every other session of the user.",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Password changed.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "ok": true
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body failed validation.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_failed",
+                    "message": "Invalid request"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session, or the current password is wrong.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
                   }
                 },
                 "schema": {

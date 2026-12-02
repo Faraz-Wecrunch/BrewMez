@@ -1,0 +1,77 @@
+import type { StaffRole } from '@brewmez/shared';
+import { can, type Action } from '@brewmez/shared';
+import type { RequestHandler } from 'express';
+import type { BranchRef } from '../modules/auth/repository.js';
+import { findStaffBySession, touchSession } from '../modules/auth/repository.js';
+import { hashSessionToken, SESSION_COOKIE } from '../modules/auth/session.js';
+import { ApiError } from './error.js';
+
+/** Tenant context: built only from the session cookie, never from request bodies or URLs. */
+export interface StaffContext {
+  sessionId: string;
+  userId: string;
+  brandId: string;
+  branchIds: string[];
+  role: StaffRole;
+  mustChangePassword: boolean;
+  email: string;
+  name: string;
+  brandName: string;
+  branches: BranchRef[];
+}
+
+declare global {
+  namespace Express {
+    interface Request {
+      staff?: StaffContext;
+    }
+  }
+}
+
+export const authenticate: RequestHandler = async (req, _res, next) => {
+  try {
+    const token: unknown = req.cookies?.[SESSION_COOKIE];
+    if (typeof token !== 'string' || token.length === 0) {
+      throw new ApiError('unauthorized', 'Sign in required');
+    }
+
+    const record = await findStaffBySession(hashSessionToken(token));
+    if (!record) throw new ApiError('unauthorized', 'Sign in required');
+
+    await touchSession(record.sessionId);
+    req.staff = {
+      sessionId: record.sessionId,
+      userId: record.id,
+      brandId: record.brandId,
+      branchIds: record.branches.map((branch) => branch.id),
+      role: record.role,
+      mustChangePassword: record.mustChangePassword,
+      email: record.email,
+      name: record.name,
+      brandName: record.brandName,
+      branches: record.branches,
+    };
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
+export function requirePermission(action: Action): RequestHandler {
+  return (req, _res, next) => {
+    const staff = req.staff;
+    if (!staff) return next(new ApiError('unauthorized', 'Sign in required'));
+    if (!can(staff.role, action)) {
+      return next(new ApiError('forbidden', 'You do not have access to this action'));
+    }
+    next();
+  };
+}
+
+/** Apply after authenticate on every staff route except change-password, me and logout. */
+export const rejectPasswordChangePending: RequestHandler = (req, _res, next) => {
+  if (req.staff?.mustChangePassword) {
+    return next(new ApiError('password_change_required', 'Change your password first'));
+  }
+  next();
+};

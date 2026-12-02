@@ -1,3 +1,4 @@
+import cookieParser from 'cookie-parser';
 import express from 'express';
 import type { Request } from 'express';
 import { pinoHttp } from 'pino-http';
@@ -6,6 +7,8 @@ import { pool } from './db/pool.js';
 import { logger } from './logger.js';
 import { errorHandler, notFound } from './middleware/error.js';
 import { requestId } from './middleware/request-id.js';
+import { csrfProtection, securityHeaders } from './middleware/security.js';
+import { authRouter } from './modules/auth/routes.js';
 
 export const app = express();
 app.disable('x-powered-by');
@@ -18,6 +21,10 @@ app.use(
     genReqId: (req) => (req as Request).id,
   }),
 );
+app.use(securityHeaders);
+app.use(express.json({ limit: '100kb' }));
+app.use(cookieParser());
+app.use(csrfProtection);
 
 app.get('/healthz', async (req, res) => {
   try {
@@ -30,6 +37,8 @@ app.get('/healthz', async (req, res) => {
     });
   }
 });
+
+app.use('/api/s/auth', authRouter);
 
 app.use(notFound);
 app.use(errorHandler);
