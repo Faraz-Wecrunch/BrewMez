@@ -26,6 +26,9 @@ Last updated: 2026-12-03 · Current chunk: 1 complete (reconciled with spec sect
   fails on drift, and the shared test suite checks it on every `npm test`. `/healthz` is documented
   with 200/503 examples and the shared `ErrorResponse` schema lists every error code. The zod
   schemas are exported from `@brewmez/shared` for request validation and web types.
+- Session bootstrap: `AGENTS.md` points every new session at the `brewmez-chunk` skill
+  (`.opencode/skills/brewmez-chunk/SKILL.md`). It reads this file and section 14 of the spec,
+  verifies the pending chunk against the repository, and reports the plan before code changes.
 - Live check: server starts from `.env`, `GET /healthz` returns `{"data":{"status":"ok"}}` with a
   pino request line.
 - Canonical seed data and branch settings stored at `docs/pulse-seed-data.md` (76 sellable items,
@@ -117,7 +120,8 @@ Each file is one transaction; revert in reverse order and only with the pilot st
 
 ```
 D:\Work\BrewMez\
-  package.json  tsconfig.base.json  docker-compose.yml  .env.example  .gitignore
+  package.json  tsconfig.base.json  docker-compose.yml  .env.example  .gitignore  AGENTS.md
+  .opencode\skills\brewmez-chunk\SKILL.md
   docs\pulse-seed-data.md
   packages\shared\src\   money.ts  constants.ts  permissions.ts  index.ts
                             openapi\  schemas.ts  generate.ts  extend-zod.ts  generate.test.ts
