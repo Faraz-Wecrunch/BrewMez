@@ -10,6 +10,8 @@ import {
   availabilityRequestSchema,
   availabilityResponseSchema,
   availabilityUpdateResponseSchema,
+  branchSettingsResponseSchema,
+  branchSettingsSchema,
   categoriesResponseSchema,
   categoryResponseSchema,
   categorySchema,
@@ -18,6 +20,13 @@ import {
   createItemRequestSchema,
   createOptionGroupRequestSchema,
   createOptionRequestSchema,
+  createTableRequestSchema,
+  createUserRequestSchema,
+  createUserResponseSchema,
+  createDeviceSessionRequestSchema,
+  customerBrandSchema,
+  customerMenuResponseSchema,
+  deviceSessionResponseSchema,
   errorResponseSchema,
   healthResponseSchema,
   itemResponseSchema,
@@ -29,15 +38,29 @@ import {
   menuOptionResponseSchema,
   menuOptionSchema,
   okResponseSchema,
+  openingHoursDaySchema,
+  openingHoursSchema,
+  orderingStateSchema,
   optionGroupResponseSchema,
   optionGroupsResponseSchema,
   optionGroupSchema,
   reorderCategoriesRequestSchema,
+  staffUserResponseSchema,
+  staffUsersResponseSchema,
+  staffUserSchema,
+  tableResponseSchema,
+  tablesResponseSchema,
+  tableSchema,
+  taxRuleSchema,
+  temporaryPasswordResponseSchema,
+  updateBranchSettingsRequestSchema,
   updateCategoryRequestSchema,
   updateItemRequestSchema,
   updateItemSizeRequestSchema,
   updateOptionGroupRequestSchema,
   updateOptionRequestSchema,
+  updateTableRequestSchema,
+  updateUserRequestSchema,
 } from './schemas.js';
 
 /** Committed contract, consumed by the web app and checked in CI. */
@@ -116,6 +139,46 @@ export function buildOpenApiDocument() {
     availabilityUpdateResponseSchema,
   );
 
+  const table = registry.register('Table', tableSchema);
+  const tablesResponse = registry.register('TablesResponse', tablesResponseSchema);
+  const orderingState = registry.register('OrderingState', orderingStateSchema);
+  const customerBrand = registry.register('CustomerBrand', customerBrandSchema);
+  const createDeviceSessionRequest = registry.register(
+    'CreateDeviceSessionRequest',
+    createDeviceSessionRequestSchema,
+  );
+  const deviceSessionResponse = registry.register(
+    'DeviceSessionResponse',
+    deviceSessionResponseSchema,
+  );
+  const customerMenuResponse = registry.register('CustomerMenuResponse', customerMenuResponseSchema);  const tableResponse = registry.register('TableResponse', tableResponseSchema);
+  const createTableRequest = registry.register('CreateTableRequest', createTableRequestSchema);
+  const updateTableRequest = registry.register('UpdateTableRequest', updateTableRequestSchema);
+
+  const staffUser = registry.register('StaffUser', staffUserSchema);
+  const staffUsersResponse = registry.register('StaffUsersResponse', staffUsersResponseSchema);
+  const staffUserResponse = registry.register('StaffUserResponse', staffUserResponseSchema);
+  const createUserRequest = registry.register('CreateUserRequest', createUserRequestSchema);
+  const createUserResponse = registry.register('CreateUserResponse', createUserResponseSchema);
+  const updateUserRequest = registry.register('UpdateUserRequest', updateUserRequestSchema);
+  const temporaryPasswordResponse = registry.register(
+    'TemporaryPasswordResponse',
+    temporaryPasswordResponseSchema,
+  );
+
+  const taxRule = registry.register('TaxRule', taxRuleSchema);
+  const openingHoursDay = registry.register('OpeningHoursDay', openingHoursDaySchema);
+  const openingHours = registry.register('OpeningHours', openingHoursSchema);
+  const branchSettings = registry.register('BranchSettings', branchSettingsSchema);
+  const branchSettingsResponse = registry.register(
+    'BranchSettingsResponse',
+    branchSettingsResponseSchema,
+  );
+  const updateBranchSettingsRequest = registry.register(
+    'UpdateBranchSettingsRequest',
+    updateBranchSettingsRequestSchema,
+  );
+
   const categoryExample = {
     id: '0b6f7a8c-1d2e-4f30-9a4b-5c6d7e8f9a0b',
     name: 'Hot Drinks',
@@ -170,6 +233,13 @@ export function buildOpenApiDocument() {
     in: 'cookie',
     name: 'ss',
     description: 'Staff session cookie, set by POST /api/s/auth/login.',
+  });
+
+  registry.registerComponent('securitySchemes', 'deviceSession', {
+    type: 'apiKey',
+    in: 'cookie',
+    name: 'ds',
+    description: 'Customer device session cookie, set by POST /api/c/session.',
   });
 
   const errorResponse = (
@@ -630,6 +700,393 @@ export function buildOpenApiDocument() {
         }),
       },
       400: errorResponse('Query failed validation.', 'validation_failed', 'Invalid request'),
+      ...staffErrors,
+    },
+  });
+
+  // -------------------------------------------------------------------------
+  // Customer entry and menu (section 8.1, screens C1–C3, 16.3)
+  // -------------------------------------------------------------------------
+
+  const deviceSessionExample = {
+    brand: {
+      name: 'Pulse Coffee',
+      logoUrl: null,
+      primaryColor: '#1f2937',
+      showPoweredBy: true,
+    },
+    branchName: 'Pulse Gulberg',
+    tableLabel: 'T4',
+    currency: 'PKR',
+    ordering: { open: true, reason: 'none', message: '' },
+  };
+  const customerMenuExample = {
+    currency: 'PKR',
+    ordering: { open: true, reason: 'none', message: '' },
+    categories: [
+      {
+        id: categoryExample.id,
+        name: 'Hot Drinks',
+        items: [
+          {
+            id: itemExample.id,
+            name: 'Cappuccino',
+            description: null,
+            imageUrl: null,
+            available: true,
+            sizes: [
+              {
+                id: sizeExample.id,
+                name: 'Regular',
+                priceMinor: 68000,
+                isDefault: true,
+              },
+            ],
+            optionGroups: [
+              {
+                id: optionGroupExample.id,
+                name: 'Milk',
+                minSelect: 0,
+                maxSelect: 1,
+                options: [
+                  {
+                    id: optionExample.id,
+                    name: 'Oat Milk',
+                    priceDeltaMinor: 50000,
+                    available: true,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/c/session',
+    tags: ['customer session'],
+    summary: 'Start or refresh a device session',
+    description:
+      'Finds the table by qr token, refuses blocked devices, reuses a live session for the same ' +
+      'table, otherwise creates one. Sets the httpOnly ds cookie with path /api/c. Returns the ' +
+      'brand theme, table label and whether ordering is open (16.3).',
+    request: {
+      body: { content: { 'application/json': { schema: createDeviceSessionRequest } } },
+    },
+    responses: {
+      200: {
+        description: 'Device session ready.',
+        ...json(deviceSessionResponse, { data: deviceSessionExample }),
+      },
+      400: errorResponse('Body failed validation.', 'validation_failed', 'Invalid request'),
+      403: errorResponse('This device is blocked in the branch.', 'device_blocked', 'Ordering is not available on this device'),
+      404: errorResponse('Unknown or inactive QR token.', 'table_not_found', 'This table code is not active'),
+      429: errorResponse('Too many new sessions from this IP.', 'rate_limited', 'Please wait a moment and try again'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/c/menu',
+    tags: ['customer menu'],
+    summary: 'Full branch menu for the device session',
+    description:
+      'Active categories, items, sizes and option groups with branch availability. Sold-out rows ' +
+      'stay in the payload with available false (7.6). The ETag changes when the menu or the ' +
+      'ordering state changes; send If-None-Match to get 304.',
+    security: [{ deviceSession: [] }],
+    responses: {
+      200: {
+        description: 'Menu for the branch of this device session.',
+        headers: {
+          ETag: { description: 'Entity tag for If-None-Match.', schema: { type: 'string' } },
+        },
+        ...json(customerMenuResponse, { data: customerMenuExample }),
+      },
+      304: { description: 'The menu has not changed; reuse the cached body.' },
+      401: errorResponse('No, expired or revoked device session.', 'session_expired', 'This table session ended, please scan the QR code on your table again'),
+    },
+  });
+
+  // -------------------------------------------------------------------------
+  // Tables and QR codes (section 8.3, screen A5)
+  // -------------------------------------------------------------------------
+
+  const tableExample = {
+    id: '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
+    label: 'T1',
+    active: true,
+    qrUrl: 'https://pulse.example/t/8f3k2m9q1z',
+  };
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/a/tables',
+    tags: ['admin tables'],
+    summary: 'List tables with their QR links',
+    security: [{ staffSession: [] }],
+    responses: {
+      200: {
+        description: 'Tables of the staff member’s branch.',
+        ...json(tablesResponse, { data: [tableExample] }),
+      },
+      ...staffErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/a/tables',
+    tags: ['admin tables'],
+    summary: 'Create a table',
+    description: 'The label must be unique in the branch. A random QR token is generated.',
+    security: [{ staffSession: [] }],
+    request: { body: { content: { 'application/json': { schema: createTableRequest } } } },
+    responses: {
+      201: { description: 'Table created.', ...json(tableResponse, { data: tableExample }) },
+      400: errorResponse(
+        'Body failed validation, or the label is already used in this branch.',
+        'validation_failed',
+        'Invalid request',
+      ),
+      ...staffErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/a/tables/{id}',
+    tags: ['admin tables'],
+    summary: 'Rename or activate a table',
+    security: [{ staffSession: [] }],
+    request: { body: { content: { 'application/json': { schema: updateTableRequest } } } },
+    responses: {
+      200: { description: 'Table updated.', ...json(tableResponse, { data: tableExample }) },
+      400: errorResponse('Body failed validation, or the label is taken.', 'validation_failed', 'Invalid request'),
+      404: errorResponse('No such table in this branch.', 'not_found', 'Table not found'),
+      ...staffErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/a/tables/{id}/rotate-qr',
+    tags: ['admin tables'],
+    summary: 'Rotate a table’s QR token',
+    description: 'The old printed code stops working at once and open device sessions are revoked.',
+    security: [{ staffSession: [] }],
+    responses: {
+      200: { description: 'New token and QR link.', ...json(tableResponse, { data: tableExample }) },
+      404: errorResponse('No such table in this branch.', 'not_found', 'Table not found'),
+      ...staffErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/a/tables/{id}/qr.png',
+    tags: ['admin tables'],
+    summary: 'QR image for a table',
+    description: 'PNG of the table link, ready to print on a table stand.',
+    security: [{ staffSession: [] }],
+    responses: {
+      200: {
+        description: 'PNG image.',
+        content: { 'image/png': { schema: { type: 'string', format: 'binary' } } },
+      },
+      404: errorResponse('No such table in this branch.', 'not_found', 'Table not found'),
+      ...staffErrors,
+    },
+  });
+
+  // -------------------------------------------------------------------------
+  // Staff (section 8.3, screen A6)
+  // -------------------------------------------------------------------------
+
+  const staffExample = {
+    id: '2b3c4d5e-6f70-4a8b-9c0d-1e2f3a4b5c6d',
+    email: 'ali@pulse.pk',
+    name: 'Ali Raza',
+    role: 'floor',
+    active: true,
+    lastLoginAt: '2026-12-03T06:12:00.000Z',
+    mustChangePassword: false,
+  };
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/a/users',
+    tags: ['admin staff'],
+    summary: 'List staff',
+    security: [{ staffSession: [] }],
+    responses: {
+      200: {
+        description: 'Everyone in the brand.',
+        ...json(staffUsersResponse, { data: [staffExample] }),
+      },
+      ...staffErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/a/users',
+    tags: ['admin staff'],
+    summary: 'Create a staff account',
+    description:
+      'A temporary password is generated and returned once. The user is assigned to every ' +
+      'branch of the brand and must change it at first sign-in. Only the owner can create an ' +
+      'owner or manager.',
+    security: [{ staffSession: [] }],
+    request: { body: { content: { 'application/json': { schema: createUserRequest } } } },
+    responses: {
+      201: {
+        description: 'Account created.',
+        ...json(createUserResponse, {
+          data: { user: staffExample, temporaryPassword: 'Xz9-vQ2m-Kd4p' },
+        }),
+      },
+      400: errorResponse(
+        'Body failed validation, or the email is already in use.',
+        'validation_failed',
+        'Invalid request',
+      ),
+      ...staffErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/a/users/{id}',
+    tags: ['admin staff'],
+    summary: 'Change a role or set active',
+    description: 'Only the owner can change an owner or manager, or assign either role.',
+    security: [{ staffSession: [] }],
+    request: { body: { content: { 'application/json': { schema: updateUserRequest } } } },
+    responses: {
+      200: { description: 'Staff member updated.', ...json(staffUserResponse, { data: staffExample }) },
+      400: errorResponse(
+        'Body failed validation, or you tried to demote or deactivate yourself.',
+        'validation_failed',
+        'Invalid request',
+      ),
+      404: errorResponse('No such staff member in this brand.', 'not_found', 'Staff member not found'),
+      ...staffErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/a/users/{id}/reset-password',
+    tags: ['admin staff'],
+    summary: 'Reset a staff password (owner)',
+    description:
+      'Returns a new temporary password once, forces a change at next sign-in and revokes every session.',
+    security: [{ staffSession: [] }],
+    responses: {
+      200: {
+        description: 'New temporary password.',
+        ...json(temporaryPasswordResponse, { data: { temporaryPassword: 'Xz9-vQ2m-Kd4p' } }),
+      },
+      404: errorResponse('No such staff member in this brand.', 'not_found', 'Staff member not found'),
+      ...staffErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/a/users/{id}/revoke-sessions',
+    tags: ['admin staff'],
+    summary: 'Revoke every session of a staff member (owner)',
+    security: [{ staffSession: [] }],
+    responses: {
+      200: {
+        description: 'Sessions revoked.',
+        ...json(okResponse, { data: { ok: true } }),
+      },
+      404: errorResponse('No such staff member in this brand.', 'not_found', 'Staff member not found'),
+      ...staffErrors,
+    },
+  });
+
+  // -------------------------------------------------------------------------
+  // Branch settings (section 8.3, screen A7, 16.3 and 16.12)
+  // -------------------------------------------------------------------------
+
+  const branchSettingsExample = {
+    branch: {
+      id: '5e4f3a2b-1c0d-4e8f-9a7b-6c5d4e3f2a1b',
+      name: 'Pulse Gulberg',
+      timezone: 'Asia/Karachi',
+      taxRateBps: 0,
+      taxInclusive: true,
+    },
+    brand: {
+      id: '3a2b1c0d-9e8f-4a7b-8c6d-5e4f3a2b1c0d',
+      name: 'Pulse Coffee',
+      primaryColor: '#1f2937',
+      logoUrl: null,
+      showPoweredBy: true,
+    },
+    settings: {
+      pendingOrderTtlMin: 10,
+      maxOrderTotalMinor: 1000000,
+      deviceIdleExpiryMin: 60,
+      deviceHardExpiryMin: 240,
+      sessionCreatesPerIpHour: 120,
+      businessDayCutoffHour: 4,
+      staleTableHours: 3,
+      reopenWindowMin: 30,
+      openingHours: { mon: { open: '08:00', close: '23:00' } },
+    },
+    taxRules: [
+      { paymentMethod: 'cash', rateBps: 1600 },
+      { paymentMethod: 'card', rateBps: 800 },
+      { paymentMethod: 'wallet', rateBps: 800 },
+      { paymentMethod: 'other', rateBps: 1600 },
+    ],
+  };
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/a/branch-settings',
+    tags: ['admin settings'],
+    summary: 'Read branch and brand settings',
+    security: [{ staffSession: [] }],
+    responses: {
+      200: {
+        description: 'Settings, opening hours and tax rules by payment method.',
+        ...json(branchSettingsResponse, { data: branchSettingsExample }),
+      },
+      ...staffErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/a/branch-settings',
+    tags: ['admin settings'],
+    summary: 'Update branch and brand settings',
+    description:
+      'Send any subset of the four sections. Expiry, the order cap, the session rate, the ' +
+      'powered-by line and tax rules are owner only.',
+    security: [{ staffSession: [] }],
+    request: {
+      body: { content: { 'application/json': { schema: updateBranchSettingsRequest } } },
+    },
+    responses: {
+      200: {
+        description: 'Settings after the update.',
+        ...json(branchSettingsResponse, { data: branchSettingsExample }),
+      },
+      400: errorResponse(
+        'Body failed validation, or the timezone is not an IANA name.',
+        'validation_failed',
+        'Invalid request',
+      ),
       ...staffErrors,
     },
   });

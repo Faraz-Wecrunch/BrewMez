@@ -1,0 +1,45 @@
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { AdminLayout } from './features/admin/AdminLayout';
+import { LoginPage } from './features/admin/LoginPage';
+import { ItemEditorPage } from './features/admin/menu/ItemEditorPage';
+import { MenuPage } from './features/admin/menu/MenuPage';
+import { OptionGroupsPage } from './features/admin/option-groups/OptionGroupsPage';
+import { SettingsPage } from './features/admin/settings/SettingsPage';
+import { StaffPage } from './features/admin/staff/StaffPage';
+import { TablesPage } from './features/admin/tables/TablesPage';
+import { CustomerMenuPage } from './features/customer/CustomerMenuPage';
+import { EntryPage } from './features/customer/EntryPage';
+import { ScanScreen } from './features/customer/ScanScreen';
+
+export function App() {
+  return (
+    <Routes>
+      {/* Customer area (section 10.1) */}
+      <Route
+        path="/"
+        element={
+          <ScanScreen
+            title="Scan to order"
+            message="Scan the QR code on your table to see the menu."
+          />
+        }
+      />
+      <Route path="/t/:qrToken" element={<EntryPage />} />
+      <Route path="/menu" element={<CustomerMenuPage />} />
+
+      {/* Admin area */}
+      <Route path="/admin/login" element={<LoginPage />} />
+      <Route path="/admin" element={<AdminLayout />}>
+        <Route index element={<Navigate to="menu" replace />} />
+        <Route path="menu" element={<MenuPage />} />
+        <Route path="menu/items/:id" element={<ItemEditorPage />} />
+        <Route path="option-groups" element={<OptionGroupsPage />} />
+        <Route path="tables" element={<TablesPage />} />
+        <Route path="staff" element={<StaffPage />} />
+        <Route path="settings" element={<SettingsPage />} />
+      </Route>
+
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}

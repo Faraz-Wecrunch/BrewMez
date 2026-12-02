@@ -15,6 +15,8 @@
     "migrate": "npm run migrate -w @brewmez/api",
     "seed-pulse": "npm run seed-pulse -w @brewmez/api",
     "dev": "npm run dev -w @brewmez/api",
+    "web:dev": "npm run dev -w @brewmez/web",
+    "web:build": "npm run build -w @brewmez/web",
     "openapi:generate": "npm run openapi:generate -w @brewmez/shared",
     "openapi:check": "npm run openapi:check -w @brewmez/shared"
   }

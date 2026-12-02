@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-03 · Current chunk: 3 complete · Next: 4 (admin UI)
+Last updated: 2026-12-03 · Current chunk: 5 complete · Next: 6 (order placement)
 
 ## Done
 
@@ -99,14 +99,104 @@ Last updated: 2026-12-03 · Current chunk: 3 complete · Next: 4 (admin UI)
 - Tests: 63 API (up from 51) and 27 shared. No migration was needed; 004 already has the menu
   tables.
 
-## Next: chunk 4 (admin UI)
+### Chunk 4 — admin UI
 
-Screens A2–A7. Done when an owner can build and edit the whole menu, add tables, download QR
-images and add staff. Spec 10.3 and 8.3. This needs the web app (`apps/web`, not created yet)
-plus the admin endpoints chunk 3 did not build: `GET, POST /tables`, `PATCH /tables/:id`,
-`POST /tables/:id/rotate-qr`, `GET /tables/:id/qr.png`, `GET, POST /users`, `PATCH /users/:id`,
-`POST /users/:id/reset-password` and `POST /users/:id/revoke-sessions`. The menu endpoints
-against `menu.edit` are ready for A2–A5; A6 (tables/QR) and A7 (staff) need those routes.
+- New web app at `apps/web`: React 18, TypeScript, Vite, React Router, TanStack Query and Tailwind
+  v4. `npm run web:dev` serves it on 5173 and proxies `/api` to 3000, rewriting `Origin` to
+  `PUBLIC_BASE_URL` so the section 11.4 CSRF check passes in dev. `npm run web:build` produces
+  `apps/web/dist`. The API container does not serve the build yet; that is chunk 11.
+- Login, logout and the forced password change screen (16.8) are the shell for every admin route.
+  A must-change session sees only the change-password form; the layout and nav wait for it.
+- A2 `/admin/menu`: categories with add, active toggle and drag reorder; items of the selected
+  category with active toggle and size chips; search across every item; add item with its first
+  size; clicking a chip edits the price inline and the save goes through a confirm dialog showing
+  old → new. The confirm path was exercised against the seeded menu and wrote both `price_history`
+  and `menu.price_changed`.
+- A3 `/admin/menu/items/:id`: details (name, description, category, active, image URL), sizes
+  table (name, price, default radio, active, add size) and the option-group checklist with drag
+  order. Each section saves on its own. Price changes in the sizes table also pass through a
+  confirm dialog. The server now refuses to deactivate the last active size, to unset the last
+  default, or to deactivate the default while other active sizes exist, so A3's "exactly one
+  default, at least one active" holds under a stale screen too.
+- A4 `/admin/option-groups`: group list, name/min/max editor, options table with per-row save
+  (name, extra, active) and add option. "Used by" lists the items that attach the group.
+- A5 `/admin/tables`: list with active toggle, rename, add table, rotate QR (confirm: old printed
+  code dies), Download QR and Print all. The download composes the PNG on a canvas with the table
+  label and brand name under it; the print page is built with DOM nodes, never innerHTML.
+- A6 `/admin/staff`: list with role select, active toggle and last login; add staff; reset password
+  (owner only) and revoke sessions (owner only). Temporary passwords are shown once in a dialog with
+  a copy button.
+- A7 `/admin/settings`: branch (name, timezone, flat tax fields), brand (colour, logo URL, powered-by
+  line), ordering and tables (pending TTL, order cap, device expiry, session rate, cutoff hour,
+  stale hours, reopen window), the opening-hours editor and tax rules by payment method. Fields the
+  matrix calls owner-only are disabled for managers and refused by the API.
+- New admin API behind the existing session and permission middleware:
+  `GET, POST /a/tables`, `PATCH /a/tables/:id`, `POST /a/tables/:id/rotate-qr`,
+  `GET /a/tables/:id/qr.png` (PNG, no-store), `GET, POST /a/users`, `PATCH /a/users/:id`,
+  `POST /a/users/:id/reset-password`, `POST /a/users/:id/revoke-sessions`,
+  `GET, PATCH /a/branch-settings`. All nine new paths are in the OpenAPI contract.
+- Rules enforced: only the owner creates or changes an owner or manager (`staff.manage_privileged`);
+  managers may create floor/bar/kitchen; nobody can demote or deactivate themselves; reset and
+  revoke are `staff.reset_password`; rotating a QR revokes the table's open device sessions; a
+  duplicate label or email returns `validation_failed` with the field; a bad IANA timezone or hex
+  colour is rejected; security settings (order cap, expiry, session rate, powered-by line, tax
+  rules) are owner-only.
+- Tests: 86 API (up from 63) and 27 shared. New `tables.test.ts`, `staff.test.ts` and
+  `settings.test.ts` cover the role matrix, QR PNG signature, token rotation, temp-password login
+  and forced change, self-guard, reset/revoke, defaults, timezone/colour validation and tenant
+  isolation; the cross-tenant harness now also probes tables, users and branch settings. No UI tests
+  yet: Playwright is chunk 11, so the web app is verified by typecheck, `vite build` and a manual
+  smoke run of every screen against the seeded dev database.
+- No migration was needed; the schema from chunks 1–3 already holds every field.
+
+### Chunk 5 — customer session and menu
+
+- `POST /api/c/session`: finds the table by `qr_token` where table, branch and brand are all
+  active (unknown, inactive and foreign tokens are the same 404 `table_not_found`), refuses a
+  blocked `client_device_id` with 403 `device_blocked`, applies the per-branch, per-IP session
+  limiter, reuses a live `ds` session for the same table, otherwise inserts a device session
+  (32 random bytes, sha256 hash, idle and hard expiry from `branch_settings`). Returns the brand
+  theme (name, logo, colour, powered-by), branch name, table label, currency and ordering state.
+- The `ds` cookie is httpOnly, SameSite=Lax, Secure when the public URL is https, path `/api/c`.
+  It has no maxAge: the idle and hard expiries in the database are the real lifetime.
+- `authenticateDevice` loads the session from `ds`, rejects missing cookies with 401 `unauthorized`
+  and expired or revoked sessions with 401 `session_expired`, and slides `idle_expires_at` towards
+  the hard expiry at most once a minute.
+- `GET /api/c/menu`: active categories and items (sorted), active sizes, active option groups in
+  the item's attachment order, and branch availability. Sold-out items and options stay in the
+  payload with `available: false` (7.6); retired rows are gone. An item whose sizes are all
+  inactive is not shown.
+- ETag is a sha256 of the menu payload (ordering state included) and comes back with
+  `Cache-Control: no-cache`; a matching `If-None-Match` answers 304 with no body.
+- Ordering state (16.3) is returned by both routes: `open`, `reason` (`paused`, `outside_hours`,
+  `none`) and a message. It reads `branches.ordering_enabled` and the `opening_hours` jsonb in the
+  branch timezone, including windows that run past midnight.
+- Web customer area: `/t/:qrToken` (C1, creates `clientDeviceId` once, starts the session, checks
+  the cookie round-trip and shows the 16.10 cookie-blocked message when the menu cannot read it),
+  `/menu` (C2, brand header, table label, search across categories, category chips, sections,
+  sold-out badge, from-price, ordering banner with the add button disabled), the C3 bottom sheet
+  (size radio, option groups as radios when max is 1 and checkboxes otherwise, required markers,
+  unavailable options greyed, note, quantity 1–20, live total, add blocked until every min and max
+  holds) and C7's scan-again and offline states.
+- Cart store: Zustand persisted to localStorage, keyed by table qr token, so scanning another table
+  starts empty. The sticky bar shows the count and total. The View cart action is disabled until C4
+  arrives in chunk 6.
+- Privacy footer with the exact 16.10 text and the "Powered by" line when the brand enables it.
+- Tests: 105 API (up from 86) and 27 shared. `customer.test.ts` covers unknown/inactive tokens,
+  blocked devices, the cookie flags and path, session reuse vs a second table, the per-IP limiter,
+  the missing/expired/revoked cookie, sizes/option groups/availability, retired rows, ETag 304 and
+  a changed ETag after a price edit, both ordering reasons and the outside-hours case.
+  `ordering.test.ts` covers same-day, overnight, closed-day, equal-time and timezone windows. The
+  cross-tenant harness now also proves each device session only sees its own brand's menu.
+- No migration was needed.
+
+## Next: chunk 6 (order placement)
+
+`POST /c/orders` with the full 7.2 pipeline, `Idempotency-Key`, the expiry job, and screens C4 (cart
+and checkout) and C5 (pending, rejected, expired states). Load 7.2, 7.3, 7.7, 8.1. The cart store,
+the item sheet and the sticky bar already exist, so C4 adds the cart route, payment choice and
+submit; the order JSON shape is already sketched in 8.1. The 60 requests per minute and 5 orders
+per hour device limiters from 7.7 belong here too; the session-create limiter is already in place.
 
 The CI pipeline itself (install, typecheck, tests, audit, secret scan) is section 12, built with
 chunk 10; `npm test` and `npm run openapi:check` are already the commands it will call.
@@ -171,11 +261,46 @@ chunk 10; `npm test` and `npm run openapi:check` are already the commands it wil
     and response types are the shared zod schemas in `packages/shared`.
 22. **Availability is written to `req.staff.branchIds[0]`** because R1 runs one branch per brand.
     The route checks the staff session, `availability.toggle` and brand ownership of the item or
-    option. A `shortcut:` comment in `menu/routes.ts` marks the upgrade point for multi-branch.
+    option. `currentBranchId()` in `middleware/auth.ts` holds the branch pick, and its `shortcut:`
+    comment marks the upgrade point for multi-branch.
 23. **Only price edits inside the menu API are audited** (`menu.price_changed` with old/new minor
     units and the item id). Category, item, size-name, option-group and option edits are not
     audited individually; publishing `menu.changed` on any menu edit is still open question 4.
     Seed updates are install-time data, not edits, so they write no history.
+24. **`POST /a/users` generates the temporary password** and returns it once in the 201 body.
+    8.3 lists "temporary password" among the create fields, A6 says it is shown once, and 16.13
+    lists only email, name, role and branchIds as input. No branchIds field: the user joins every
+    branch of the brand (decision 5).
+25. **The QR image endpoint returns the bare QR PNG**; the table label and brand name are composed
+    in the browser canvas when the owner downloads it (A5). This keeps the server free of an image
+    library and native builds. `qrcode` (pure JS) is the only new dependency.
+26. **A7's "session expiry minutes" is `branch_settings.device_idle_expiry_min`.** The hard expiry
+    and the per-IP session rate sit next to it and are owner-only, as 11.2 requires.
+27. **Owner-only settings fields** are the order cap, both device expiries, the per-IP session
+    rate, the powered-by line and tax rules. Everything else in A7 stays open to managers.
+28. **Admin UI dev uses a Vite proxy** on 5173 that rewrites `Origin` to `PUBLIC_BASE_URL`, because
+    11.4 compares the write origin with the public site. Production serves the built files from the
+    API origin, so the rewrite is dev-only and disappears when chunk 11 adds static serving.
+29. **`POST /c/session` is the only customer route without `ds`.** A missing cookie answers 401
+    `unauthorized`; a revoked or expired one answers 401 `session_expired`, which is what C7 acts
+    on. The cookie has no maxAge; the database expiries are the lifetime, as 7.1 describes.
+30. **Session creates are limited per branch and IP**, using `session_creates_per_ip_hour` from the
+    branch. The counter is in memory and resets on restart (`shortcut:` comment); chunk 10 moves
+    rate limiting to a shared store. The 60 requests/minute and 5 orders/hour device limits are
+    chunk 6/10 work.
+31. **The menu ETag is a sha256 of the payload**, ordering state included, sent with
+    `Cache-Control: no-cache`. The web app stores the body and ETag per table qr token in
+    localStorage and sends `If-None-Match`, so 304 reuses the cached menu.
+32. **Ordering state is computed in TypeScript** from `ordering_enabled`, `opening_hours` and the
+    branch timezone. A close time earlier than the open time is an overnight window, checked
+    against the previous day after midnight; equal times mean closed. This keeps 16.3 out of SQL
+    and unit-testable.
+33. **The device label for chunk 7's New device badge is derived from the user agent** (Phone,
+    Tablet, Device) when the session is created. S6 will show it; no extra field is needed.
+34. **The sticky cart bar ships with `View cart` disabled** because C4 is chunk 6. The cart store,
+    totals and count are live, so chunk 6 only adds the route and checkout.
+35. **The footer says "Powered by BrewMez"** until Pulse's wording and domain are confirmed (open
+    question 3). The line is hidden when `show_powered_by` is false.
 
 ## Open questions
 
@@ -183,8 +308,8 @@ chunk 10; `npm test` and `npm run openapi:check` are already the commands it wil
    wallet takes the card rate (800 bps), other takes 1600 bps, menu prices really exclude tax, and
    platform totals must match the till. The 16.12 model is implemented as written.
 2. **Staff role split** for the 5 accounts (still to be confirmed with Pulse). The chunk 3 seed
-   creates only the owner, as 6.9 specifies; the other four accounts wait for the confirmed
-   roles and chunk 4's `POST /a/users`.
+   creates only the owner, as 6.9 specifies; the other four accounts wait for the confirmed role
+   mix and are now created from A6 (`POST /a/users`).
 3. Pulse domain, logo and "Powered by" wording (needed by chunk 11).
 4. Whether `menu.changed` should be published when staff edit the menu only via admin (planned: yes).
 
@@ -204,6 +329,8 @@ Each file is one transaction; revert in reverse order and only with the pilot st
 - 001: `drop table branch_settings, branches, brands`.
 - Then `delete from schema_migrations where name = '<file>'` (or drop `schema_migrations`).
 - Chunks 2 and 3 added no migration, so they have no rollback note.
+- Chunk 4 added no migration either.
+- Chunk 5 added no migration.
 
 ## Environment notes
 
@@ -214,6 +341,16 @@ Each file is one transaction; revert in reverse order and only with the pilot st
 - `.env` exists locally and is gitignored; `.env.example` is the template. `IP_HASH_SECRET` is a
   generated 64-hex-character value for dev only.
 - Local Node is 23; `engines` and the future Dockerfile use Node >= 20.11 (spec says Node 20).
+- **esbuild platform binaries** were missing because the first lockfile was written without
+  optional dependencies. The lockfile was regenerated (`node_modules` and `package-lock.json`
+  deleted, `npm install`): it now lists every `@esbuild/*` package for both esbuild 0.21.5 (vite)
+  and 0.28.2 (tsx), so `npm install` on a fresh machine works. Chunk 4's note about a manual
+  install is obsolete.
+- The web dev server must proxy `/api` to 3000 with the Origin rewrite (see decision 28); the API
+  alone on 3000 does not serve `apps/web/dist` yet.
+- The manual smoke run signed in as the seeded dev owner and changed its password from
+  `change-this-password` to `pulse-pilot-2026`. Re-run `npm run seed-pulse` only to refill gaps; to
+  reset the dev password use `npm run reset-owner-password -- owner@pulse.local`.
 
 ## Repo layout as built
 
@@ -229,11 +366,30 @@ D:\Work\BrewMez\
     scripts\  create-owner.ts  reset-owner-password.ts  seed-pulse.ts
     src\  config.ts  env.ts  logger.ts  app.ts  main.ts  audit.ts  validation.ts
           db\  pool.ts  migrate.ts  tx.ts  migrations\001..007_*.sql
-          middleware\  request-id.ts  error.ts  auth.ts  security.ts
+          middleware\  request-id.ts  error.ts  auth.ts  auth-device.ts  security.ts
           modules\auth\  password.ts  session.ts  login-limiter.ts  repository.ts
                           service.ts  routes.ts
+          modules\customer\  session.ts  session-limiter.ts  ordering.ts  ordering.test.ts
+                             repository.ts  service.ts  routes.ts
           modules\menu\  repository.ts  service.ts  routes.ts
+          modules\tables\  repository.ts  service.ts  routes.ts
+          modules\staff\  repository.ts  service.ts  routes.ts
+          modules\settings\  repository.ts  service.ts  routes.ts
     test\  db.ts  fixtures.ts  auth-fixtures.ts  global-setup.ts  setup-env.ts  db-url.ts
            auth.test.ts  menu.test.ts  seed.test.ts  permissions.test.ts  tenancy.test.ts
-           scripts.test.ts  constraints.test.ts  health.test.ts
+           scripts.test.ts  constraints.test.ts  health.test.ts  tables.test.ts
+           staff.test.ts  settings.test.ts  customer.test.ts
+  apps\web\
+    package.json  tsconfig.json  vite.config.ts  index.html
+    src\  main.tsx  App.tsx  styles.css
+          lib\  api.ts  money.ts  session.ts  table.ts  customer-api.ts
+          components\  ui.tsx
+          features\admin\  AdminLayout.tsx  LoginPage.tsx
+            menu\  MenuPage.tsx  ItemEditorPage.tsx
+            option-groups\  OptionGroupsPage.tsx
+            tables\  TablesPage.tsx
+            staff\  StaffPage.tsx
+            settings\  SettingsPage.tsx
+          features\customer\  EntryPage.tsx  CustomerMenuPage.tsx  ItemSheet.tsx
+                             CartBar.tsx  ScanScreen.tsx  store.ts
 ```

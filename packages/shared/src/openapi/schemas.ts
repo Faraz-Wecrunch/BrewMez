@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ERROR_CODES, STAFF_ROLES, STATIONS } from '../constants.js';
+import { ERROR_CODES, PAYMENT_METHODS, STAFF_ROLES, STATIONS } from '../constants.js';
 
 export const healthResponseSchema = z.object({
   data: z.object({ status: z.literal('ok') }),
@@ -238,6 +238,264 @@ export const availabilityResponseSchema = z.object({
 export const availabilityUpdateResponseSchema = z.object({
   data: z.object({ id: z.uuid(), available: z.boolean() }),
 });
+
+// ---------------------------------------------------------------------------
+// Customer entry and menu (section 8.1, screens C1–C3, 16.3)
+// ---------------------------------------------------------------------------
+
+export const ORDERING_REASONS = ['paused', 'outside_hours', 'none'] as const;
+export type OrderingReason = (typeof ORDERING_REASONS)[number];
+
+export const createDeviceSessionRequestSchema = z
+  .object({
+    qrToken: z.string().trim().min(1).max(200),
+    clientDeviceId: z.string().trim().min(8).max(128),
+  })
+  .strict();
+
+export const orderingStateSchema = z.object({
+  open: z.boolean(),
+  reason: z.enum(ORDERING_REASONS),
+  message: z.string(),
+});
+
+export const customerBrandSchema = z.object({
+  name: z.string(),
+  logoUrl: z.string().nullable(),
+  primaryColor: z.string(),
+  showPoweredBy: z.boolean(),
+});
+
+export const deviceSessionSchema = z.object({
+  brand: customerBrandSchema,
+  branchName: z.string(),
+  tableLabel: z.string(),
+  currency: z.string(),
+  ordering: orderingStateSchema,
+});
+
+export const deviceSessionResponseSchema = z.object({ data: deviceSessionSchema });
+
+export const customerSizeSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  priceMinor: minorUnitsSchema,
+  isDefault: z.boolean(),
+});
+
+export const customerOptionSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  priceDeltaMinor: minorUnitsSchema,
+  available: z.boolean(),
+});
+
+export const customerOptionGroupSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  minSelect: z.number().int(),
+  maxSelect: z.number().int(),
+  options: z.array(customerOptionSchema),
+});
+
+export const customerItemSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  description: z.string().nullable(),
+  imageUrl: z.string().nullable(),
+  available: z.boolean(),
+  sizes: z.array(customerSizeSchema),
+  optionGroups: z.array(customerOptionGroupSchema),
+});
+
+export const customerCategorySchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  items: z.array(customerItemSchema),
+});
+
+export const customerMenuSchema = z.object({
+  currency: z.string(),
+  ordering: orderingStateSchema,
+  categories: z.array(customerCategorySchema),
+});
+
+export const customerMenuResponseSchema = z.object({ data: customerMenuSchema });
+
+export type Ordering = z.infer<typeof orderingStateSchema>;
+export type DeviceSession = z.infer<typeof deviceSessionSchema>;
+export type CustomerMenu = z.infer<typeof customerMenuSchema>;
+export type CustomerItem = z.infer<typeof customerItemSchema>;
+export type CustomerCategory = z.infer<typeof customerCategorySchema>;
+export type CustomerOptionGroup = z.infer<typeof customerOptionGroupSchema>;
+
+// ---------------------------------------------------------------------------
+// Tables and QR codes (section 8.3, screen A5)
+// ---------------------------------------------------------------------------
+
+export const tableSchema = z.object({
+  id: z.uuid(),
+  label: z.string(),
+  active: z.boolean(),
+  /** Customer entry point printed in the QR code. */
+  qrUrl: z.url(),
+});
+
+export const tablesResponseSchema = z.object({ data: z.array(tableSchema) });
+export const tableResponseSchema = z.object({ data: tableSchema });
+
+export const createTableRequestSchema = z.object({ label: nameSchema }).strict();
+
+export const updateTableRequestSchema = z
+  .object({ label: nameSchema.optional(), active: z.boolean().optional() })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Staff (section 8.3, screen A6). The temporary password is returned once.
+// ---------------------------------------------------------------------------
+
+export const staffUserSchema = z.object({
+  id: z.uuid(),
+  email: z.string(),
+  name: z.string(),
+  role: z.enum(STAFF_ROLES),
+  active: z.boolean(),
+  lastLoginAt: z.string().nullable(),
+  mustChangePassword: z.boolean(),
+});
+
+export const staffUsersResponseSchema = z.object({ data: z.array(staffUserSchema) });
+export const staffUserResponseSchema = z.object({ data: staffUserSchema });
+
+export const createUserRequestSchema = z
+  .object({
+    email: z.email().max(320),
+    name: nameSchema,
+    role: z.enum(STAFF_ROLES),
+  })
+  .strict();
+
+export const createUserResponseSchema = z.object({
+  data: z.object({ user: staffUserSchema, temporaryPassword: z.string() }),
+});
+
+export const updateUserRequestSchema = z
+  .object({ role: z.enum(STAFF_ROLES).optional(), active: z.boolean().optional() })
+  .strict();
+
+export const temporaryPasswordResponseSchema = z.object({
+  data: z.object({ temporaryPassword: z.string() }),
+});
+
+// ---------------------------------------------------------------------------
+// Branch settings (section 8.3, screen A7, 16.3 and 16.12)
+// ---------------------------------------------------------------------------
+
+const timeOfDaySchema = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM');
+
+export const openingHoursDaySchema = z
+  .object({ open: timeOfDaySchema, close: timeOfDaySchema })
+  .strict();
+
+export const openingHoursSchema = z
+  .object({
+    mon: openingHoursDaySchema.optional(),
+    tue: openingHoursDaySchema.optional(),
+    wed: openingHoursDaySchema.optional(),
+    thu: openingHoursDaySchema.optional(),
+    fri: openingHoursDaySchema.optional(),
+    sat: openingHoursDaySchema.optional(),
+    sun: openingHoursDaySchema.optional(),
+  })
+  .strict();
+
+export const taxRuleSchema = z
+  .object({ paymentMethod: z.enum(PAYMENT_METHODS), rateBps: z.number().int().min(0).max(10000) })
+  .strict();
+
+export const branchSettingsSchema = z.object({
+  branch: z.object({
+    id: z.uuid(),
+    name: z.string(),
+    timezone: z.string(),
+    taxRateBps: z.number().int(),
+    taxInclusive: z.boolean(),
+  }),
+  brand: z.object({
+    id: z.uuid(),
+    name: z.string(),
+    primaryColor: z.string(),
+    logoUrl: z.string().nullable(),
+    showPoweredBy: z.boolean(),
+  }),
+  settings: z.object({
+    pendingOrderTtlMin: z.number().int(),
+    maxOrderTotalMinor: minorUnitsSchema,
+    deviceIdleExpiryMin: z.number().int(),
+    deviceHardExpiryMin: z.number().int(),
+    sessionCreatesPerIpHour: z.number().int(),
+    businessDayCutoffHour: z.number().int(),
+    staleTableHours: z.number().int(),
+    reopenWindowMin: z.number().int(),
+    openingHours: openingHoursSchema.nullable(),
+  }),
+  taxRules: z.array(taxRuleSchema),
+});
+
+export const branchSettingsResponseSchema = z.object({ data: branchSettingsSchema });
+
+export const updateBranchSettingsRequestSchema = z
+  .object({
+    branch: z
+      .object({
+        name: nameSchema,
+        timezone: z.string().trim().min(1).max(64),
+        taxRateBps: z.number().int().min(0).max(10000),
+        taxInclusive: z.boolean(),
+      })
+      .partial()
+      .strict()
+      .optional(),
+    brand: z
+      .object({
+        primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a hex colour like #1f2937'),
+        logoUrl: z.url().max(2048).nullable(),
+        showPoweredBy: z.boolean(),
+      })
+      .partial()
+      .strict()
+      .optional(),
+    settings: z
+      .object({
+        pendingOrderTtlMin: z.number().int().min(1).max(60),
+        maxOrderTotalMinor: minorUnitsSchema,
+        deviceIdleExpiryMin: z.number().int().min(10).max(240),
+        deviceHardExpiryMin: z.number().int().min(60).max(720),
+        sessionCreatesPerIpHour: z.number().int().min(1).max(10000),
+        businessDayCutoffHour: z.number().int().min(0).max(12),
+        staleTableHours: z.number().int().min(1).max(12),
+        reopenWindowMin: z.number().int().min(5).max(240),
+        openingHours: openingHoursSchema.nullable(),
+      })
+      .partial()
+      .strict()
+      .optional(),
+    taxRules: z.array(taxRuleSchema).max(4).optional(),
+  })
+  .strict();
+
+export type AdminTable = z.infer<typeof tableSchema>;
+export type CreateTableRequest = z.infer<typeof createTableRequestSchema>;
+export type UpdateTableRequest = z.infer<typeof updateTableRequestSchema>;
+export type StaffUser = z.infer<typeof staffUserSchema>;
+export type CreateUserRequest = z.infer<typeof createUserRequestSchema>;
+export type UpdateUserRequest = z.infer<typeof updateUserRequestSchema>;
+export type OpeningHours = z.infer<typeof openingHoursSchema>;
+export type TaxRule = z.infer<typeof taxRuleSchema>;
+export type BranchSettings = z.infer<typeof branchSettingsSchema>;
+export type UpdateBranchSettingsRequest = z.infer<typeof updateBranchSettingsRequestSchema>;
 
 export type Category = z.infer<typeof categorySchema>;
 export type ItemSize = z.infer<typeof itemSizeSchema>;

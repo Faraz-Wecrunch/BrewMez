@@ -1,9 +1,11 @@
+import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { app } from '../src/app.js';
 import { pool } from '../src/db/pool.js';
 import { resetLoginRateLimiter } from '../src/modules/auth/login-limiter.js';
 import { CSRF_HEADERS, createTenant } from './auth-fixtures.js';
 import { resetDb, testPool } from './db.js';
-import { createItem } from './fixtures.js';
+import { createItem, createTable } from './fixtures.js';
 
 afterAll(async () => {
   await pool.end();
@@ -74,5 +76,79 @@ describe('tenant isolation', () => {
     expect(soldOut.status).toBe(404);
 
     expect((await second.agent.get('/api/s/availability')).body.data.items).toEqual([]);
+  });
+
+  it('never touches another brand through table, staff or settings ids', async () => {
+    const first = await createTenant('owner');
+    const second = await createTenant('owner');
+
+    const table = await first.agent
+      .post('/api/a/tables')
+      .set(CSRF_HEADERS)
+      .send({ label: 'T1' });
+    const tableId = table.body.data.id as string;
+
+    const staff = await first.agent
+      .post('/api/a/users')
+      .set(CSRF_HEADERS)
+      .send({ email: 'cross@pulse.local', name: 'Cross', role: 'floor' });
+    const staffId = staff.body.data.user.id as string;
+
+    expect((await second.agent.get('/api/a/tables')).body.data).toEqual([]);
+    expect((await second.agent.get(`/api/a/tables/${tableId}/qr.png`)).status).toBe(404);
+    expect(
+      (await second.agent.patch(`/api/a/users/${staffId}`).set(CSRF_HEADERS).send({ active: false }))
+        .status,
+    ).toBe(404);
+    expect(
+      (await second.agent.post(`/api/a/users/${staffId}/revoke-sessions`).set(CSRF_HEADERS)).status,
+    ).toBe(404);
+
+    // Settings are read from the session's own branch, never from the request.
+    const settings = await second.agent.get('/api/a/branch-settings');
+    expect(settings.body.data.branch.id).toBe(second.branchId);
+    expect(settings.body.data.brand.id).toBe(second.brandId);
+  });
+
+  it('a device session only ever sees its own brand’s menu', async () => {
+    const first = await createTenant('owner');
+    const second = await createTenant('owner');
+    const firstItem = await createItem(first.brandId);
+    const secondItem = await createItem(second.brandId);
+    const firstTable = await createTable(first.brandId, first.branchId, 'A1');
+    const secondTable = await createTable(second.brandId, second.branchId, 'B1');
+
+    const firstToken = await testPool.query<{ qr_token: string }>(
+      'select qr_token from dining_tables where id = $1',
+      [firstTable],
+    );
+    const secondToken = await testPool.query<{ qr_token: string }>(
+      'select qr_token from dining_tables where id = $1',
+      [secondTable],
+    );
+
+    const session = (qrToken: string) =>
+      request(app)
+        .post('/api/c/session')
+        .set(CSRF_HEADERS)
+        .send({ qrToken, clientDeviceId: `device-${qrToken.slice(0, 20)}` });
+
+    const firstSession = await session(firstToken.rows[0]!.qr_token);
+    const secondSession = await session(secondToken.rows[0]!.qr_token);
+    expect(firstSession.status).toBe(200);
+    expect(secondSession.status).toBe(200);
+
+    const menu = async (response: request.Response) => {
+      const cookie = (response.headers['set-cookie']?.[0] ?? '').split(';')[0]!;
+      return (await request(app).get('/api/c/menu').set('cookie', cookie)).body.data as {
+        categories: { items: { id: string }[] }[];
+      };
+    };
+
+    const itemIds = (data: { categories: { items: { id: string }[] }[] }) =>
+      data.categories.flatMap((category) => category.items.map((item) => item.id));
+
+    expect(itemIds(await menu(firstSession))).toEqual([firstItem.itemId]);
+    expect(itemIds(await menu(secondSession))).toEqual([secondItem.itemId]);
   });
 });

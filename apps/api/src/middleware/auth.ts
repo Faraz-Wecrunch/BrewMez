@@ -1,6 +1,6 @@
 import type { StaffRole } from '@brewmez/shared';
 import { can, type Action } from '@brewmez/shared';
-import type { RequestHandler } from 'express';
+import type { Request, RequestHandler } from 'express';
 import type { BranchRef } from '../modules/auth/repository.js';
 import { findStaffBySession, touchSession } from '../modules/auth/repository.js';
 import { hashSessionToken, SESSION_COOKIE } from '../modules/auth/session.js';
@@ -75,3 +75,11 @@ export const rejectPasswordChangePending: RequestHandler = (req, _res, next) => 
   }
   next();
 };
+
+// shortcut: the branch comes from the staff member's first branch; R1 has one branch per brand.
+// Replace with an explicit branch picker when a brand runs more than one branch.
+export function currentBranchId(req: Request): string {
+  const id = req.staff!.branchIds[0];
+  if (!id) throw new ApiError('forbidden', 'No branch is assigned to this user');
+  return id;
+}

@@ -185,6 +185,20 @@ export async function updateSize(
   const priceMinor = input.priceMinor ?? current.priceMinor;
   const priceChanged = priceMinor !== current.priceMinor;
 
+  // Screen A3: at least one active size and exactly one default.
+  if (input.active === false || input.isDefault === false) {
+    const counts = await repository.sizeCounts(current.itemId);
+    if (input.active === false && current.active && counts.active <= 1) {
+      throw invalid('An item needs at least one active size', 'active');
+    }
+    if (input.isDefault === false && current.isDefault && counts.defaults <= 1) {
+      throw invalid('An item needs exactly one default size', 'isDefault');
+    }
+    if (input.active === false && current.isDefault && counts.active > 1) {
+      throw invalid('Set another size as default before deactivating this one', 'active');
+    }
+  }
+
   return withTransaction(async (client) => {
     if (input.isDefault) await repository.clearOtherDefaults(client, current.itemId, current.id);
     const next = {

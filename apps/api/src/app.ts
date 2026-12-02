@@ -10,7 +10,11 @@ import { requestId } from './middleware/request-id.js';
 import { csrfProtection, securityHeaders } from './middleware/security.js';
 import { authenticate } from './middleware/auth.js';
 import { authRouter } from './modules/auth/routes.js';
+import { customerRouter } from './modules/customer/routes.js';
 import { adminMenuRouter, availabilityRouter } from './modules/menu/routes.js';
+import { adminSettingsRouter } from './modules/settings/routes.js';
+import { adminStaffRouter } from './modules/staff/routes.js';
+import { adminTablesRouter } from './modules/tables/routes.js';
 
 export const app = express();
 app.disable('x-powered-by');
@@ -41,7 +45,14 @@ app.get('/healthz', async (req, res) => {
 });
 
 app.use('/api/s/auth', authRouter);
-app.use('/api/a', authenticate, adminMenuRouter);
+// Customer routes authenticate per route: /session is the only one without the ds cookie.
+app.use('/api/c', customerRouter);
+// Staff and admin routes get the tenant context from the session cookie, never from the body.
+app.use('/api/a', authenticate);
+app.use('/api/a', adminMenuRouter);
+app.use('/api/a', adminTablesRouter);
+app.use('/api/a', adminStaffRouter);
+app.use('/api/a', adminSettingsRouter);
 app.use('/api/s', authenticate, availabilityRouter);
 
 app.use(notFound);

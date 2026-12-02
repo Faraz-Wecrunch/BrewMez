@@ -296,6 +296,18 @@ export async function saveSize(client: PoolClient, brandId: string, size: ItemSi
   );
 }
 
+export async function sizeCounts(
+  itemId: string,
+): Promise<{ active: number; defaults: number }> {
+  const { rows } = await pool.query<{ active: number; defaults: number }>(
+    `select count(*) filter (where active)::int as active,
+            count(*) filter (where is_default)::int as defaults
+     from item_sizes where item_id = $1`,
+    [itemId],
+  );
+  return rows[0]!;
+}
+
 export async function nextSizeSortOrder(itemId: string): Promise<number> {
   const { rows } = await pool.query<{ next: number }>(
     'select coalesce(max(sort_order) + 1, 0) as next from item_sizes where item_id = $1',

@@ -1,0 +1,441 @@
+import type { BranchSettings, PaymentMethod, UpdateBranchSettingsRequest } from '@brewmez/shared';
+import { PAYMENT_METHODS } from '@brewmez/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import {
+  Alert,
+  Button,
+  ErrorState,
+  Input,
+  Loading,
+  Section,
+  Toggle,
+} from '../../../components/ui';
+import { api, errorMessage, fieldErrors } from '../../../lib/api';
+import { bpsToPercent, minorToRupees, percentToBps, rupeesToMinor } from '../../../lib/money';
+import { useMe } from '../../../lib/session';
+
+const DAYS = [
+  ['mon', 'Monday'],
+  ['tue', 'Tuesday'],
+  ['wed', 'Wednesday'],
+  ['thu', 'Thursday'],
+  ['fri', 'Friday'],
+  ['sat', 'Saturday'],
+  ['sun', 'Sunday'],
+] as const;
+
+type Day = (typeof DAYS)[number][0];
+
+interface DayHours {
+  open: string;
+  close: string;
+  closed: boolean;
+}
+
+interface Form {
+  branchName: string;
+  timezone: string;
+  taxRate: string;
+  taxInclusive: boolean;
+  primaryColor: string;
+  logoUrl: string;
+  showPoweredBy: boolean;
+  pendingOrderTtlMin: string;
+  maxOrderTotal: string;
+  deviceIdleExpiryMin: string;
+  deviceHardExpiryMin: string;
+  sessionCreatesPerIpHour: string;
+  businessDayCutoffHour: string;
+  staleTableHours: string;
+  reopenWindowMin: string;
+  enforceHours: boolean;
+  hours: Record<Day, DayHours>;
+  tax: Record<PaymentMethod, string>;
+}
+
+function toForm(settings: BranchSettings): Form {
+  const hours = {} as Record<Day, DayHours>;
+  for (const [day] of DAYS) {
+    const value = settings.settings.openingHours?.[day];
+    hours[day] = {
+      open: value?.open ?? '08:00',
+      close: value?.close ?? '23:00',
+      closed: !value,
+    };
+  }
+  const tax = {} as Record<PaymentMethod, string>;
+  for (const method of PAYMENT_METHODS) {
+    tax[method] =
+      bpsToPercent(settings.taxRules.find((rule) => rule.paymentMethod === method)?.rateBps ?? 0);
+  }
+  return {
+    branchName: settings.branch.name,
+    timezone: settings.branch.timezone,
+    taxRate: bpsToPercent(settings.branch.taxRateBps),
+    taxInclusive: settings.branch.taxInclusive,
+    primaryColor: settings.brand.primaryColor,
+    logoUrl: settings.brand.logoUrl ?? '',
+    showPoweredBy: settings.brand.showPoweredBy,
+    pendingOrderTtlMin: String(settings.settings.pendingOrderTtlMin),
+    maxOrderTotal: minorToRupees(settings.settings.maxOrderTotalMinor),
+    deviceIdleExpiryMin: String(settings.settings.deviceIdleExpiryMin),
+    deviceHardExpiryMin: String(settings.settings.deviceHardExpiryMin),
+    sessionCreatesPerIpHour: String(settings.settings.sessionCreatesPerIpHour),
+    businessDayCutoffHour: String(settings.settings.businessDayCutoffHour),
+    staleTableHours: String(settings.settings.staleTableHours),
+    reopenWindowMin: String(settings.settings.reopenWindowMin),
+    enforceHours: settings.settings.openingHours !== null,
+    hours,
+    tax,
+  };
+}
+
+export function SettingsPage() {
+  const queryClient = useQueryClient();
+  const me = useMe();
+  const isOwner = me.data?.user.role === 'owner';
+  const settings = useQuery({
+    queryKey: ['branch-settings'],
+    queryFn: () => api.get<BranchSettings>('/api/a/branch-settings'),
+  });
+
+  const [form, setForm] = useState<Form | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (settings.data) setForm(toForm(settings.data));
+  }, [settings.data]);
+
+  const save = useMutation({
+    mutationFn: (value: { patch: UpdateBranchSettingsRequest; section: string }) =>
+      api.patch<BranchSettings>('/api/a/branch-settings', value.patch).then((data) => ({
+        data,
+        section: value.section,
+      })),
+    onSuccess: (result) => {
+      queryClient.setQueryData(['branch-settings'], result.data);
+      setSaved(result.section);
+    },
+  });
+
+  if (settings.isPending || !form) return <Loading />;
+  if (settings.isError) return <ErrorState error={settings.error} onRetry={() => settings.refetch()} />;
+
+  const field = fieldErrors(save.error);
+  const set = <K extends keyof Form>(key: K, value: Form[K]) =>
+    setForm((current) => (current ? { ...current, [key]: value } : current));
+
+  const taxRateBps = percentToBps(form.taxRate);
+  const maxOrderMinor = rupeesToMinor(form.maxOrderTotal);
+
+  const openingHours = form.enforceHours
+    ? Object.fromEntries(
+        DAYS.filter(([day]) => !form.hours[day].closed).map(([day]) => [
+          day,
+          { open: form.hours[day].open, close: form.hours[day].close },
+        ]),
+      )
+    : null;
+
+  const saveSection = (section: string, patch: UpdateBranchSettingsRequest) => {
+    setSaved(null);
+    save.mutate({ patch, section });
+  };
+
+  return (
+    <div className="space-y-4">
+      <h1 className="text-xl font-semibold text-slate-900">Settings</h1>
+
+      {save.isError && <Alert>{errorMessage(save.error)}</Alert>}
+      {!isOwner && (
+        <Alert tone="info">
+          Fields marked owner only are locked for managers: expiry, order cap and the powered-by line.
+        </Alert>
+      )}
+
+      <Section title="Branch" description="Name, timezone and the flat tax fields from section 6.2.">
+        <div className="grid gap-3 md:grid-cols-2">
+          <Input
+            label="Branch name"
+            value={form.branchName}
+            onChange={(event) => set('branchName', event.target.value)}
+            error={field['branch.name']?.[0]}
+          />
+          <Input
+            label="Timezone"
+            value={form.timezone}
+            onChange={(event) => set('timezone', event.target.value)}
+            error={field['branch.timezone']?.[0]}
+            hint="IANA name, for example Asia/Karachi"
+          />
+          <Input
+            label="Tax rate (percent)"
+            inputMode="decimal"
+            value={form.taxRate}
+            onChange={(event) => set('taxRate', event.target.value)}
+            hint="Unused in R1: tax is per payment method below."
+          />
+          <div className="flex items-end pb-2">
+            <Toggle
+              label="Prices include tax"
+              checked={form.taxInclusive}
+              onChange={(value) => set('taxInclusive', value)}
+            />
+          </div>
+        </div>
+        <div className="mt-4 flex items-center justify-between">
+          <span className="text-xs text-green-700">{saved === 'branch' ? 'Saved' : ''}</span>
+          <Button
+            disabled={save.isPending || taxRateBps === null || !form.branchName.trim()}
+            onClick={() =>
+              saveSection('branch', {
+                branch: {
+                  name: form.branchName.trim(),
+                  timezone: form.timezone.trim(),
+                  taxRateBps: taxRateBps ?? 0,
+                  taxInclusive: form.taxInclusive,
+                },
+              })
+            }
+          >
+            Save branch
+          </Button>
+        </div>
+      </Section>
+
+      <Section title="Brand">
+        <div className="grid gap-3 md:grid-cols-3">
+          <Input
+            label="Colour"
+            value={form.primaryColor}
+            onChange={(event) => set('primaryColor', event.target.value)}
+            error={field['brand.primaryColor']?.[0]}
+            hint="#1f2937"
+          />
+          <Input
+            label="Logo URL"
+            value={form.logoUrl}
+            onChange={(event) => set('logoUrl', event.target.value)}
+            error={field['brand.logoUrl']?.[0]}
+          />
+          <div className="flex items-end pb-2">
+            <Toggle
+              label="Show Powered by line (owner only)"
+              checked={form.showPoweredBy}
+              disabled={!isOwner}
+              onChange={(value) => set('showPoweredBy', value)}
+            />
+          </div>
+        </div>
+        <div className="mt-4 flex items-center justify-between">
+          <span className="text-xs text-green-700">{saved === 'brand' ? 'Saved' : ''}</span>
+          <Button
+            disabled={save.isPending}
+            onClick={() =>
+              saveSection('brand', {
+                brand: {
+                  primaryColor: form.primaryColor.trim(),
+                  logoUrl: form.logoUrl.trim() === '' ? null : form.logoUrl.trim(),
+                  ...(isOwner ? { showPoweredBy: form.showPoweredBy } : {}),
+                },
+              })
+            }
+          >
+            Save brand
+          </Button>
+        </div>
+      </Section>
+
+      <Section title="Ordering and tables">
+        <div className="grid gap-3 md:grid-cols-3">
+          <Input
+            label="Pending order lifetime (minutes)"
+            type="number"
+            min={1}
+            max={60}
+            value={form.pendingOrderTtlMin}
+            onChange={(event) => set('pendingOrderTtlMin', event.target.value)}
+          />
+          <Input
+            label="Maximum order total (Rs., owner only)"
+            inputMode="decimal"
+            value={form.maxOrderTotal}
+            disabled={!isOwner}
+            onChange={(event) => set('maxOrderTotal', event.target.value)}
+          />
+          <Input
+            label="Device session expiry (minutes, owner only)"
+            type="number"
+            min={10}
+            max={240}
+            value={form.deviceIdleExpiryMin}
+            disabled={!isOwner}
+            onChange={(event) => set('deviceIdleExpiryMin', event.target.value)}
+          />
+          <Input
+            label="Device hard expiry (minutes, owner only)"
+            type="number"
+            min={60}
+            max={720}
+            value={form.deviceHardExpiryMin}
+            disabled={!isOwner}
+            onChange={(event) => set('deviceHardExpiryMin', event.target.value)}
+          />
+          <Input
+            label="Device sessions per IP per hour (owner only)"
+            type="number"
+            min={1}
+            value={form.sessionCreatesPerIpHour}
+            disabled={!isOwner}
+            onChange={(event) => set('sessionCreatesPerIpHour', event.target.value)}
+          />
+          <Input
+            label="Business day cutoff hour"
+            type="number"
+            min={0}
+            max={12}
+            value={form.businessDayCutoffHour}
+            onChange={(event) => set('businessDayCutoffHour', event.target.value)}
+            hint="Sales after midnight count to the previous day."
+          />
+          <Input
+            label="Stale table after (hours)"
+            type="number"
+            min={1}
+            max={12}
+            value={form.staleTableHours}
+            onChange={(event) => set('staleTableHours', event.target.value)}
+          />
+          <Input
+            label="Reopen window (minutes)"
+            type="number"
+            min={5}
+            max={240}
+            value={form.reopenWindowMin}
+            onChange={(event) => set('reopenWindowMin', event.target.value)}
+          />
+        </div>
+        <div className="mt-4 flex items-center justify-between">
+          <span className="text-xs text-green-700">{saved === 'ordering' ? 'Saved' : ''}</span>
+          <Button
+            disabled={save.isPending || maxOrderMinor === null}
+            onClick={() =>
+              saveSection('ordering', {
+                settings: {
+                  pendingOrderTtlMin: Number(form.pendingOrderTtlMin),
+                  businessDayCutoffHour: Number(form.businessDayCutoffHour),
+                  staleTableHours: Number(form.staleTableHours),
+                  reopenWindowMin: Number(form.reopenWindowMin),
+                  ...(isOwner
+                    ? {
+                        maxOrderTotalMinor: maxOrderMinor ?? 0,
+                        deviceIdleExpiryMin: Number(form.deviceIdleExpiryMin),
+                        deviceHardExpiryMin: Number(form.deviceHardExpiryMin),
+                        sessionCreatesPerIpHour: Number(form.sessionCreatesPerIpHour),
+                      }
+                    : {}),
+                },
+              })
+            }
+          >
+            Save ordering
+          </Button>
+        </div>
+      </Section>
+
+      <Section title="Opening hours" description="Outside these hours the menu is visible but ordering is closed.">
+        <Toggle
+          label="Enforce opening hours"
+          checked={form.enforceHours}
+          onChange={(value) => set('enforceHours', value)}
+        />
+        <div className="mt-3 space-y-2">
+          {DAYS.map(([day, label]) => (
+            <div key={day} className="flex flex-wrap items-center gap-3 text-sm">
+              <span className="w-24 text-slate-700">{label}</span>
+              <Toggle
+                label="Closed"
+                checked={form.hours[day].closed}
+                disabled={!form.enforceHours}
+                onChange={(closed) =>
+                  set('hours', {
+                    ...form.hours,
+                    [day]: { ...form.hours[day], closed },
+                  })
+                }
+              />
+              <input
+                type="time"
+                aria-label={`${label} opens`}
+                className="rounded-md border border-slate-300 px-2 py-1 text-sm disabled:bg-slate-100"
+                value={form.hours[day].open}
+                disabled={!form.enforceHours || form.hours[day].closed}
+                onChange={(event) =>
+                  set('hours', {
+                    ...form.hours,
+                    [day]: { ...form.hours[day], open: event.target.value },
+                  })
+                }
+              />
+              <span className="text-slate-500">to</span>
+              <input
+                type="time"
+                aria-label={`${label} closes`}
+                className="rounded-md border border-slate-300 px-2 py-1 text-sm disabled:bg-slate-100"
+                value={form.hours[day].close}
+                disabled={!form.enforceHours || form.hours[day].closed}
+                onChange={(event) =>
+                  set('hours', {
+                    ...form.hours,
+                    [day]: { ...form.hours[day], close: event.target.value },
+                  })
+                }
+              />
+            </div>
+          ))}
+        </div>
+        <div className="mt-4 flex items-center justify-between">
+          <span className="text-xs text-green-700">{saved === 'hours' ? 'Saved' : ''}</span>
+          <Button
+            disabled={save.isPending}
+            onClick={() => saveSection('hours', { settings: { openingHours } })}
+          >
+            Save hours
+          </Button>
+        </div>
+      </Section>
+
+      <Section title="Tax by payment method (owner only)" description="Rates applied when the table is paid.">
+        <div className="grid gap-3 md:grid-cols-4">
+          {PAYMENT_METHODS.map((method) => (
+            <Input
+              key={method}
+              label={`${method} %`}
+              inputMode="decimal"
+              value={form.tax[method]}
+              disabled={!isOwner}
+              onChange={(event) => set('tax', { ...form.tax, [method]: event.target.value })}
+            />
+          ))}
+        </div>
+        <div className="mt-4 flex items-center justify-between">
+          <span className="text-xs text-green-700">{saved === 'tax' ? 'Saved' : ''}</span>
+          <Button
+            disabled={save.isPending || !isOwner}
+            onClick={() =>
+              saveSection('tax', {
+                taxRules: PAYMENT_METHODS.map((method) => ({
+                  paymentMethod: method,
+                  rateBps: percentToBps(form.tax[method]) ?? 0,
+                })),
+              })
+            }
+          >
+            Save tax rules
+          </Button>
+        </div>
+      </Section>
+    </div>
+  );
+}

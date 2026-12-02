@@ -12,10 +12,13 @@ import {
   updateOptionGroupRequestSchema,
   updateOptionRequestSchema,
 } from '@brewmez/shared';
-import type { Request } from 'express';
 import { Router } from 'express';
 import { z } from 'zod';
-import { rejectPasswordChangePending, requirePermission } from '../../middleware/auth.js';
+import {
+  currentBranchId,
+  rejectPasswordChangePending,
+  requirePermission,
+} from '../../middleware/auth.js';
 import { ApiError } from '../../middleware/error.js';
 import { parse } from '../../validation.js';
 import * as service from './service.js';
@@ -24,14 +27,6 @@ function requireField(body: object): void {
   if (Object.keys(body).length === 0) {
     throw new ApiError('validation_failed', 'Invalid request', { _: ['Provide at least one field'] });
   }
-}
-
-// shortcut: availability is written to the staff member's first branch; R1 has one branch per
-// brand. Replace with an explicit branch picker when a brand runs more than one branch.
-function branchId(req: Request): string {
-  const id = req.staff!.branchIds[0];
-  if (!id) throw new ApiError('forbidden', 'No branch is assigned to this user');
-  return id;
 }
 
 export const adminMenuRouter = Router();
@@ -187,7 +182,7 @@ availabilityRouter.post('/items/:id/availability', async (req, res, next) => {
     const body = parse(availabilityRequestSchema, req.body);
     await service.setItemAvailability({
       brandId: req.staff!.brandId,
-      branchId: branchId(req),
+      branchId: currentBranchId(req),
       itemId: req.params.id,
       available: body.available,
       userId: req.staff!.userId,
@@ -203,7 +198,7 @@ availabilityRouter.post('/options/:id/availability', async (req, res, next) => {
     const body = parse(availabilityRequestSchema, req.body);
     await service.setOptionAvailability({
       brandId: req.staff!.brandId,
-      branchId: branchId(req),
+      branchId: currentBranchId(req),
       optionId: req.params.id,
       available: body.available,
       userId: req.staff!.userId,
@@ -220,7 +215,7 @@ availabilityRouter.get('/availability', async (req, res, next) => {
   try {
     const query = parse(availabilityQuerySchema, req.query);
     res.json({
-      data: await service.listAvailability(req.staff!.brandId, branchId(req), query.q ?? ''),
+      data: await service.listAvailability(req.staff!.brandId, currentBranchId(req), query.q ?? ''),
     });
   } catch (error) {
     next(error);
