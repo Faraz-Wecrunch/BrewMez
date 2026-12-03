@@ -138,8 +138,10 @@ describe('tenant isolation', () => {
     expect(firstSession.status).toBe(200);
     expect(secondSession.status).toBe(200);
 
+    const cookieOf = (response: request.Response) =>
+      (response.headers['set-cookie']?.[0] ?? '').split(';')[0]!;
     const menu = async (response: request.Response) => {
-      const cookie = (response.headers['set-cookie']?.[0] ?? '').split(';')[0]!;
+      const cookie = cookieOf(response);
       return (await request(app).get('/api/c/menu').set('cookie', cookie)).body.data as {
         categories: { items: { id: string }[] }[];
       };
@@ -150,5 +152,34 @@ describe('tenant isolation', () => {
 
     expect(itemIds(await menu(firstSession))).toEqual([firstItem.itemId]);
     expect(itemIds(await menu(secondSession))).toEqual([secondItem.itemId]);
+
+    const firstCookie = cookieOf(firstSession);
+    const secondCookie = cookieOf(secondSession);
+    const body = (item: { itemId: string; sizeId: string }) => ({
+      items: [{ itemId: item.itemId, sizeId: item.sizeId, quantity: 1, optionIds: [] }],
+      paymentPref: 'table',
+    });
+
+    const firstOrder = await request(app)
+      .post('/api/c/orders')
+      .set(CSRF_HEADERS)
+      .set('cookie', firstCookie)
+      .set('idempotency-key', 'tenant-order')
+      .send(body(firstItem));
+    expect(firstOrder.status).toBe(201);
+
+    const foreignRead = await request(app)
+      .get(`/api/c/orders/${firstOrder.body.data.id}`)
+      .set('cookie', secondCookie);
+    expect(foreignRead.status).toBe(404);
+
+    const foreignWrite = await request(app)
+      .post('/api/c/orders')
+      .set(CSRF_HEADERS)
+      .set('cookie', secondCookie)
+      .set('idempotency-key', 'tenant-order')
+      .send(body(firstItem));
+    expect(foreignWrite.status).toBe(422);
+    expect(foreignWrite.body.error.code).toBe('item_invalid');
   });
 });

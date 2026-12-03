@@ -199,15 +199,15 @@ Last updated: 2026-12-03 · Current chunk: 6 complete · Next: 7 (floor and appr
   availability, option min/max and duplicate rules, server price calculation (tax is 0 at order time,
   total equals subtotal, per decision 1), order cap, then a single transaction that allocates the
   per-business-date `short_code`, inserts the order, lines and option snapshots. After commit it
-  writes `order.placed` to the audit log.
+  writes `order.created` to the audit log.
 - Idempotency: `orders(device_session_id, idempotency_key)` is reused by the pipeline and the route
   requires the `Idempotency-Key` header. The web cart keeps one key per send attempt and only
   regenerates it after a successful response.
 - Order reads: `GET /api/c/orders` returns this device's orders from the last 24 hours, newest
   first; `GET /api/c/orders/:id` returns one own order; `POST /api/c/orders/:id/cancel` cancels a
   pending order and writes an audit row. A device cannot read or cancel another device's order.
-- Expiry job: every 30 seconds, pending orders past `expires_at` become `expired`, get an audit row
-  and are logged. Publishing `order.updated` to SSE waits for chunk 7.
+- Expiry job: every 30 seconds, pending orders past `expires_at` become `expired` and are logged.
+  Publishing `order.updated` to SSE waits for chunk 7; expiry writes no audit row yet.
 - Device limits: `authenticateDevice` enforces 60 requests/minute per device session in memory and
   the order service enforces 5 orders/hour per device session in memory; both have `shortcut:`
   comments and the order limit returns `Retry-After`.
@@ -217,8 +217,8 @@ Last updated: 2026-12-03 · Current chunk: 6 complete · Next: 7 (floor and appr
   are marked and can be removed in one action. Success clears the cart and navigates to C5.
 - C5 `/orders` and `/orders/:id`: 24-hour order list, detail with pending countdown and cancel,
   expired/rejected/cancelled reorder back into the cart (skipping unavailable items/options or
-  broken option rules), accepted station progress from tickets, completed total, and pull-to-refresh.
-  Live SSE updates wait for chunk 7.
+  broken option rules), accepted station progress from tickets, completed total, and a manual
+  Refresh action. Live SSE updates wait for chunk 7.
 - Shared/OpenAPI: added `ordering_closed`, order request/response schemas, order routes and the
   `Idempotency-Key` header to the contract; `openapi.json` regenerated and checked in sync.
 - Tests: 117 API (up from 105) and 27 shared. `orders.test.ts` covers the 7.2 happy path, snapshot
@@ -226,7 +226,8 @@ Last updated: 2026-12-03 · Current chunk: 6 complete · Next: 7 (floor and appr
   order cap, paused/outside-hours ordering, blocked device, inactive table/branch/brand, item/size/
   option invalid and unavailable cases, inactive category/group, option min/max/duplicate rules and
   missing required groups with no active options, reads scoped to the device, cancel, invalid
-  transitions and expiry.
+  transitions and expiry. The cross-tenant harness now also probes a foreign order read and a
+  write using another brand's item.
 - No migration was needed; 005/007 already contain orders, short codes, business dates and counters.
 
 ## Next: chunk 7 (floor and approval with realtime)
@@ -234,8 +235,8 @@ Last updated: 2026-12-03 · Current chunk: 6 complete · Next: 7 (floor and appr
 Staff login screen, S2 pending zone, accept and reject transactions, ticket creation, the SSE hub
 for staff and devices, sound and wake lock. Done when parallel accepts create one table session and
 the customer screen updates live. Load 7.3, 7.4, 9, 10.2. Chunk 6 left `order.updated` publishing
-to this chunk: the expiry job already writes audit rows but only logs, and C5 currently refreshes
-on demand. Reuse the shared order schemas and the `ordering_closed` code already in the contract.
+to this chunk: the expiry job currently only logs, and C5 refreshes on demand. Reuse the shared order
+schemas and the `ordering_closed` code already in the contract.
 
 The CI pipeline itself (install, typecheck, tests, audit, secret scan) is section 12, built with
 chunk 10; `npm test` and `npm run openapi:check` are already the commands it will call.
@@ -344,13 +345,17 @@ chunk 10; `npm test` and `npm run openapi:check` are already the commands it wil
     16.3 adds it. A retry of an order that was already accepted is therefore still refused once the
     branch pauses; there is no pending order to recover in that state.
 37. **SSE publishing from order placement and expiry is deferred to chunk 7**, where the hub is
-    built. Both paths still write their audit rows; C5 refreshes on demand until then.
+    built. Placement and cancel write audit rows; expiry only logs for now. C5 refreshes on demand
+    until then.
 38. **`short_code` and `business_date` are assigned inside the order insert transaction** using the
     `branch_order_counters` row, so a rollback never burns a code and concurrent inserts serialize
     on the counter. The business date uses the branch timezone and the configured cutoff hour.
 39. **C5 reorder reads the live menu**, copies only lines whose item, size and options are still
     active/available with valid option rules, and reports skipped lines. It never trusts the
     snapshots alone for a new order.
+40. **C5 ships a Refresh button rather than a custom pull gesture.** The browser's native
+    pull-to-refresh and the button both refetch; the in-app gesture can follow with the PWA work in
+    chunk 11. SSE remains the primary update path in chunk 7.
 
 ## Open questions
 
@@ -381,6 +386,7 @@ Each file is one transaction; revert in reverse order and only with the pilot st
 - Chunks 2 and 3 added no migration, so they have no rollback note.
 - Chunk 4 added no migration either.
 - Chunk 5 added no migration.
+- Chunk 6 added no migration; order placement uses the existing 005/007 tables.
 
 ## Environment notes
 
@@ -419,8 +425,9 @@ D:\Work\BrewMez\
           middleware\  request-id.ts  error.ts  auth.ts  auth-device.ts  security.ts
           modules\auth\  password.ts  session.ts  login-limiter.ts  repository.ts
                           service.ts  routes.ts
-          modules\customer\  session.ts  session-limiter.ts  ordering.ts  ordering.test.ts
-                             repository.ts  service.ts  routes.ts
+          modules\customer\  session.ts  session-limiter.ts  device-limit.ts  ordering.ts
+                             ordering.test.ts  repository.ts  service.ts  routes.ts
+          modules\orders\  repository.ts  service.ts  routes.ts  expiry.ts
           modules\menu\  repository.ts  service.ts  routes.ts
           modules\tables\  repository.ts  service.ts  routes.ts
           modules\staff\  repository.ts  service.ts  routes.ts
@@ -428,11 +435,11 @@ D:\Work\BrewMez\
     test\  db.ts  fixtures.ts  auth-fixtures.ts  global-setup.ts  setup-env.ts  db-url.ts
            auth.test.ts  menu.test.ts  seed.test.ts  permissions.test.ts  tenancy.test.ts
            scripts.test.ts  constraints.test.ts  health.test.ts  tables.test.ts
-           staff.test.ts  settings.test.ts  customer.test.ts
+           staff.test.ts  settings.test.ts  customer.test.ts  orders.test.ts
   apps\web\
     package.json  tsconfig.json  vite.config.ts  index.html
     src\  main.tsx  App.tsx  styles.css
-          lib\  api.ts  money.ts  session.ts  table.ts  customer-api.ts
+          lib\  api.ts  money.ts  session.ts  table.ts  customer-api.ts  online.ts
           components\  ui.tsx
           features\admin\  AdminLayout.tsx  LoginPage.tsx
             menu\  MenuPage.tsx  ItemEditorPage.tsx
@@ -441,5 +448,6 @@ D:\Work\BrewMez\
             staff\  StaffPage.tsx
             settings\  SettingsPage.tsx
           features\customer\  EntryPage.tsx  CustomerMenuPage.tsx  ItemSheet.tsx
-                             CartBar.tsx  ScanScreen.tsx  store.ts
+                             CartBar.tsx  CartPage.tsx  OrdersPage.tsx  ScanScreen.tsx
+                             store.ts
 ```
