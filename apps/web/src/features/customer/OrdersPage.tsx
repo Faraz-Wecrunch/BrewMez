@@ -3,9 +3,10 @@ import { formatMoney, REJECT_REASONS } from '@brewmez/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
-import { Alert, Button, EmptyState, ErrorState, Loading } from '../../components/ui';
+import { Alert, Button, EmptyState, ErrorState, Loading, UnstableBanner } from '../../components/ui';
 import { api, ApiError, errorMessage } from '../../lib/api';
 import { fetchMenu } from '../../lib/customer-api';
+import { useCustomerEvents } from '../../lib/events';
 import { useOnline } from '../../lib/online';
 import { loadSession } from '../../lib/table';
 import { PrivacyFooter, ScanScreen } from './ScanScreen';
@@ -64,11 +65,12 @@ function SessionExpired() {
   );
 }
 
-function useOrders(session: ReturnType<typeof loadSession>) {
+function useOrders(session: ReturnType<typeof loadSession>, unstable: boolean) {
   return useQuery({
     queryKey: ['customer-orders'],
     queryFn: () => api.get<Order[]>('/api/c/orders'),
     enabled: Boolean(session),
+    refetchInterval: unstable ? 10_000 : false,
   });
 }
 
@@ -76,7 +78,8 @@ function useOrders(session: ReturnType<typeof loadSession>) {
 export function OrdersPage() {
   const session = loadSession();
   const online = useOnline();
-  const orders = useOrders(session);
+  const { unstable } = useCustomerEvents(Boolean(session));
+  const orders = useOrders(session, unstable);
 
   if (!session) return <Navigate to="/" replace />;
   if (orders.isError && orders.error instanceof ApiError && orders.error.code === 'session_expired') {
@@ -104,6 +107,7 @@ export function OrdersPage() {
           You are offline. Some things may not update.
         </div>
       )}
+      {unstable && <UnstableBanner />}
       <header className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
         <div>
           <Link to="/menu" className="text-sm text-slate-600 underline">
@@ -200,6 +204,7 @@ export function OrderDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
   const session = loadSession();
   const online = useOnline();
+  const { unstable } = useCustomerEvents(Boolean(session && id));
   const queryClient = useQueryClient();
   const [now, setNow] = useState(Date.now());
   const [cancelling, setCancelling] = useState(false);
@@ -212,6 +217,7 @@ export function OrderDetailPage() {
     queryKey: ['customer-order', id],
     queryFn: () => api.get<Order>(`/api/c/orders/${id}`),
     enabled: Boolean(session && id),
+    refetchInterval: unstable ? 10_000 : false,
   });
 
   const status = order.data?.status;
@@ -343,6 +349,7 @@ export function OrderDetailPage() {
           You are offline. Some things may not update.
         </div>
       )}
+      {unstable && <UnstableBanner />}
       <header className="flex items-start justify-between gap-2 border-b border-slate-200 px-4 py-3">
         <div>
           <Link to="/orders" className="text-sm text-slate-600 underline">

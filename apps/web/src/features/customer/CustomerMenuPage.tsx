@@ -3,9 +3,10 @@ import { formatMoney } from '@brewmez/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { EmptyState, ErrorState, Loading } from '../../components/ui';
+import { EmptyState, ErrorState, Loading, UnstableBanner } from '../../components/ui';
 import { ApiError } from '../../lib/api';
 import { fetchMenu } from '../../lib/customer-api';
+import { useCustomerEvents } from '../../lib/events';
 import { useOnline } from '../../lib/online';
 import { loadSession } from '../../lib/table';
 import { CartBar } from './CartBar';
@@ -25,6 +26,7 @@ export function CustomerMenuPage() {
   const session = loadSession();
   const qrToken = session?.qrToken ?? '';
   const online = useOnline();
+  const { unstable } = useCustomerEvents(Boolean(qrToken));
   const [search, setSearch] = useState('');
   const [sheetItem, setSheetItem] = useState<CustomerItem | null>(null);
   const lines = useCart((state) => state.lines);
@@ -37,6 +39,7 @@ export function CustomerMenuPage() {
     queryKey: ['customer-menu', qrToken],
     queryFn: () => fetchMenu(qrToken),
     enabled: Boolean(qrToken),
+    refetchInterval: unstable ? 10_000 : false,
   });
 
   if (!session) return <Navigate to="/" replace />;
@@ -84,6 +87,7 @@ export function CustomerMenuPage() {
           You are offline. Some things may not update.
         </div>
       )}
+      {unstable && <UnstableBanner />}
 
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur">
         <div className="flex items-center justify-between gap-2">

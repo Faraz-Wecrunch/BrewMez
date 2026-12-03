@@ -105,7 +105,13 @@ function groupBy<T>(rows: T[], keyOf: (row: T) => string): Map<string, T[]> {
   return map;
 }
 
-function buildMenu(rows: repository.MenuRows, device: repository.DeviceSessionRow): CustomerMenu {
+function buildMenu(
+  rows: repository.MenuRows,
+  context: Pick<
+    repository.DeviceSessionRow,
+    'currency' | 'orderingEnabled' | 'openingHours' | 'timezone'
+  >,
+): CustomerMenu {
   const sizesByItem = groupBy(rows.sizes, (row) => row.itemId);
   const optionsByGroup = groupBy(rows.options, (row) => row.groupId);
   const linksByItem = groupBy(rows.links, (row) => row.itemId);
@@ -158,11 +164,11 @@ function buildMenu(rows: repository.MenuRows, device: repository.DeviceSessionRo
   }
 
   return {
-    currency: device.currency,
+    currency: context.currency,
     ordering: getOrderingState({
-      orderingEnabled: device.orderingEnabled,
-      openingHours: device.openingHours,
-      timeZone: device.timezone,
+      orderingEnabled: context.orderingEnabled,
+      openingHours: context.openingHours,
+      timeZone: context.timezone,
     }),
     categories: rows.categories.map((category) => ({
       id: category.id,
@@ -187,4 +193,14 @@ export async function getMenu(
   const data = buildMenu(await repository.listMenuRows(device.brandId, device.branchId), device);
   const etag = `"${createHash('sha256').update(JSON.stringify(data)).digest('base64url').slice(0, 27)}"`;
   return { etag, notModified: ifNoneMatch === etag, data };
+}
+
+/** S7 (16.5): staff browse the same menu without a device session. */
+export async function getMenuForStaff(
+  brandId: string,
+  branchId: string,
+): Promise<CustomerMenu> {
+  const context = await repository.findBranchMenuContext(brandId, branchId);
+  if (!context) throw new ApiError('not_found', 'Branch not found');
+  return buildMenu(await repository.listMenuRows(brandId, branchId), context);
 }

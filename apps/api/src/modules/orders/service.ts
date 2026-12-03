@@ -1,8 +1,24 @@
-import type { Order, PlaceOrderRequest, Station } from '@brewmez/shared';
-import { placeOrderRequestSchema } from '@brewmez/shared';
-import { audit } from '../../audit.js';
+import type {
+  Floor,
+  FloorPendingOrder,
+  FloorReadyTicket,
+  FloorTable,
+  Order,
+  PlaceOrderRequest,
+  RejectOrderRequest,
+  StaffOrderRequest,
+  Station,
+} from '@brewmez/shared';
+import {
+  placeOrderRequestSchema,
+  rejectOrderRequestSchema,
+  staffOrderRequestSchema,
+} from '@brewmez/shared';
+import type { StaffContext } from '../../middleware/auth.js';
+import { audit, writeAudit } from '../../audit.js';
 import { withTransaction } from '../../db/tx.js';
 import { ApiError } from '../../middleware/error.js';
+import { notifyBranch, notifyBranchDevices, notifyDevice } from '../../realtime/notify.js';
 import { parse } from '../../validation.js';
 import { checkOrderLimit, recordOrderCreated } from '../customer/device-limit.js';
 import { getOrderingState } from '../customer/ordering.js';
@@ -15,57 +31,26 @@ export interface PlaceOrderResult {
   order: Order;
 }
 
-/**
- * Section 7.2 plus 16.3 step 1b. The steps run in order and the first failure returns its error
- * code. Body validation comes after the idempotency lookup so a retried request returns the order.
- */
-export async function placeOrder(
-  device: DeviceSessionRow,
-  idempotencyKey: string,
-  body: unknown,
-): Promise<PlaceOrderResult> {
-  const ordering = getOrderingState({
-    orderingEnabled: device.orderingEnabled,
-    openingHours: device.openingHours,
-    timeZone: device.timezone,
-  });
-  if (!ordering.open) throw new ApiError('ordering_closed', ordering.message);
+type OrderLineInput = PlaceOrderRequest['items'][number];
 
-  if (await isDeviceBlocked(device.branchId, device.clientDeviceId)) {
-    throw new ApiError('device_blocked', 'Ordering is not available on this device');
-  }
-
-  const existing = await repository.findOrderByIdempotencyKey(device.sessionId, idempotencyKey);
-  if (existing) return { created: false, order: existing };
-
-  const input: PlaceOrderRequest = parse(placeOrderRequestSchema, body);
-
-  if (await repository.hasPendingOrder(device.sessionId)) {
-    throw new ApiError('pending_limit', 'You already have an order waiting for confirmation');
-  }
-
-  const orderLimit = checkOrderLimit(device.sessionId);
-  if (!orderLimit.allowed) {
-    throw new ApiError(
-      'rate_limited',
-      'Too many orders, please ask staff',
-      undefined,
-      orderLimit.retryAfterSeconds,
-    );
-  }
-
-  const itemIds = [...new Set(input.items.map((line) => line.itemId))];
-  const items = await repository.loadOrderableItems(device.brandId, itemIds);
-  const itemById = new Map(items.map((item) => [item.id, item]));
+/** Steps 6 to 9 of 7.2, shared by customer orders and staff-entered orders (16.5). */
+async function buildLines(
+  brandId: string,
+  branchId: string,
+  items: OrderLineInput[],
+): Promise<{ lines: repository.NewOrderLine[]; subtotalMinor: number }> {
+  const itemIds = [...new Set(items.map((line) => line.itemId))];
+  const itemsFound = await repository.loadOrderableItems(brandId, itemIds);
+  const itemById = new Map(itemsFound.map((item) => [item.id, item]));
   const badItemIds = itemIds.filter((id) => !itemById.has(id));
   if (badItemIds.length > 0) {
     throw new ApiError('item_invalid', 'An item is no longer on the menu', { itemId: badItemIds });
   }
 
-  const sizeIds = [...new Set(input.items.map((line) => line.sizeId))];
-  const sizes = await repository.loadOrderableSizes(device.brandId, sizeIds);
+  const sizeIds = [...new Set(items.map((line) => line.sizeId))];
+  const sizes = await repository.loadOrderableSizes(brandId, sizeIds);
   const sizeById = new Map(sizes.map((size) => [size.id, size]));
-  const badSizeIds = input.items
+  const badSizeIds = items
     .filter((line) => {
       const size = sizeById.get(line.sizeId);
       return !size || size.itemId !== line.itemId;
@@ -76,8 +61,8 @@ export async function placeOrder(
   }
 
   const [groups, attached] = await Promise.all([
-    repository.loadAttachedGroups(device.brandId, itemIds),
-    repository.loadAttachedOptions(device.brandId, itemIds),
+    repository.loadAttachedGroups(brandId, itemIds),
+    repository.loadAttachedOptions(brandId, itemIds),
   ]);
   const optionById = new Map(attached.map((option) => [option.optionId, option]));
   const groupsByItem = new Map<string, repository.AttachedGroupRow[]>();
@@ -88,7 +73,7 @@ export async function placeOrder(
   }
 
   const badOptionIds: string[] = [];
-  for (const line of input.items) {
+  for (const line of items) {
     for (const optionId of line.optionIds) {
       const option = optionById.get(optionId);
       if (!option || option.itemId !== line.itemId) badOptionIds.push(optionId);
@@ -100,15 +85,12 @@ export async function placeOrder(
     });
   }
 
-  const chosenOptionIds = [...new Set(input.items.flatMap((line) => line.optionIds))];
-  const unavailableItems = await repository.unavailableItemIds(device.branchId, itemIds);
+  const chosenOptionIds = [...new Set(items.flatMap((line) => line.optionIds))];
+  const unavailableItems = await repository.unavailableItemIds(branchId, itemIds);
   if (unavailableItems.length > 0) {
     throw new ApiError('item_unavailable', 'An item is sold out', { itemIds: unavailableItems });
   }
-  const unavailableOptions = await repository.unavailableOptionIds(
-    device.branchId,
-    chosenOptionIds,
-  );
+  const unavailableOptions = await repository.unavailableOptionIds(branchId, chosenOptionIds);
   if (unavailableOptions.length > 0) {
     throw new ApiError('option_unavailable', 'An option is sold out', {
       optionIds: unavailableOptions,
@@ -118,7 +100,7 @@ export async function placeOrder(
   const lines: repository.NewOrderLine[] = [];
   let subtotalMinor = 0;
 
-  for (const line of input.items) {
+  for (const line of items) {
     const item = itemById.get(line.itemId)!;
     const size = sizeById.get(line.sizeId)!;
 
@@ -171,6 +153,77 @@ export async function placeOrder(
       })),
     });
   }
+
+  return { lines, subtotalMinor };
+}
+
+function notifyOrder(
+  branchId: string,
+  deviceSessionId: string | null | undefined,
+  event: 'order.created' | 'order.updated',
+  orderId: string,
+  status?: Order['status'],
+): void {
+  const data = status ? { orderId, status } : { orderId };
+  notifyBranch(branchId, event, data);
+  notifyDevice(deviceSessionId, event, data);
+}
+
+function notifyTickets(
+  branchId: string,
+  orderId: string,
+  tickets: { id: string; station: Station; status: string }[],
+): void {
+  for (const ticket of tickets) {
+    notifyBranch(branchId, 'ticket.updated', {
+      ticketId: ticket.id,
+      orderId,
+      station: ticket.station,
+      status: ticket.status,
+    });
+  }
+}
+
+/**
+ * Section 7.2 plus 16.3 step 1b. The steps run in order and the first failure returns its error
+ * code. Body validation comes after the idempotency lookup so a retried request returns the order.
+ */
+export async function placeOrder(
+  device: DeviceSessionRow,
+  idempotencyKey: string,
+  body: unknown,
+): Promise<PlaceOrderResult> {
+  const ordering = getOrderingState({
+    orderingEnabled: device.orderingEnabled,
+    openingHours: device.openingHours,
+    timeZone: device.timezone,
+  });
+  if (!ordering.open) throw new ApiError('ordering_closed', ordering.message);
+
+  if (await isDeviceBlocked(device.branchId, device.clientDeviceId)) {
+    throw new ApiError('device_blocked', 'Ordering is not available on this device');
+  }
+
+  const existing = await repository.findOrderByIdempotencyKey(device.sessionId, idempotencyKey);
+  if (existing) return { created: false, order: existing };
+
+  const input: PlaceOrderRequest = parse(placeOrderRequestSchema, body);
+
+  if (await repository.hasPendingOrder(device.sessionId)) {
+    throw new ApiError('pending_limit', 'You already have an order waiting for confirmation');
+  }
+
+  const orderLimit = checkOrderLimit(device.sessionId);
+  if (!orderLimit.allowed) {
+    throw new ApiError(
+      'rate_limited',
+      'Too many orders, please ask staff',
+      undefined,
+      orderLimit.retryAfterSeconds,
+    );
+  }
+
+  const { lines, subtotalMinor } = await buildLines(device.brandId, device.branchId, input.items);
 
   // Section 16.12: tax depends on the payment method and is added at payment time, not here.
   const taxMinor = 0;
@@ -241,6 +294,7 @@ export async function placeOrder(
     },
   });
 
+  notifyOrder(device.branchId, device.sessionId, 'order.created', order.id);
   return { created: true, order };
 }
 
@@ -280,5 +334,252 @@ export async function cancelOrder(device: DeviceSessionRow, orderId: string): Pr
 
   const updated = await repository.findOrderByIdForDevice(orderId, device.sessionId);
   if (!updated) throw new Error('order vanished after cancel');
+  notifyOrder(device.branchId, device.sessionId, 'order.updated', orderId, 'cancelled');
   return updated;
+}
+
+// ---------------------------------------------------------------------------
+// Staff approval and floor (7.3, 7.4, 8.2, 16.3 and 16.5)
+// ---------------------------------------------------------------------------
+
+export async function getFloor(staff: StaffContext, branchId: string): Promise<Floor> {
+  const branch = await repository.findBranchOrdering(staff.brandId, branchId);
+  if (!branch) throw new ApiError('not_found', 'Branch not found');
+
+  const [pendingRows, tableRows, readyRows] = await Promise.all([
+    repository.listPendingOrdersForBranch(staff.brandId, branchId),
+    repository.listFloorTables(staff.brandId, branchId),
+    repository.listReadyTickets(staff.brandId, branchId),
+  ]);
+  const orders = await repository.hydrate(pendingRows);
+
+  const rowsById = new Map(pendingRows.map((row) => [row.id, row]));
+  const pending: FloorPendingOrder[] = orders.map((order) => {
+    const row = rowsById.get(order.id)!;
+    return {
+      ...order,
+      tableId: row.tableId,
+      tableLabel: row.tableLabel,
+      deviceSessionId: row.deviceSessionId,
+      deviceLabel: row.deviceLabel,
+      newDevice: row.newDevice,
+      minutesWaiting: row.minutesWaiting,
+    };
+  });
+  const tables: FloorTable[] = tableRows.map((row) => ({
+    id: row.id,
+    label: row.label,
+    state: row.readyCount > 0 ? 'ready' : row.sessionId ? 'occupied' : 'empty',
+    runningTotalMinor: Number(row.runningTotalMinor ?? 0),
+    minutesOpen: row.openedAt
+      ? Math.max(0, Math.floor((Date.now() - row.openedAt.getTime()) / 60_000))
+      : null,
+    readyCount: row.readyCount,
+  }));
+  const readyTickets: FloorReadyTicket[] = readyRows.map((row) => ({
+    id: row.id,
+    orderId: row.orderId,
+    shortCode: row.shortCode,
+    tableId: row.tableId,
+    tableLabel: row.tableLabel,
+    station: row.station,
+    status: row.status,
+  }));
+
+  return {
+    orderingEnabled: branch.orderingEnabled,
+    currency: branch.currency,
+    pending,
+    tables,
+    readyTickets,
+  };
+}
+
+export async function getOrderForStaff(
+  staff: StaffContext,
+  branchId: string,
+  orderId: string,
+): Promise<Order> {
+  const order = await repository.findOrderByIdForStaff(staff.brandId, branchId, orderId);
+  if (!order) throw new ApiError('not_found', 'Order not found');
+  return order;
+}
+
+/** 7.3: one transaction locks the order and the table session, so parallel accepts cannot split. */
+export async function acceptOrder(
+  staff: StaffContext,
+  branchId: string,
+  orderId: string,
+): Promise<Order> {
+  const approved = await withTransaction(async (client) => {
+    const row = await repository.lockOrderForApproval(client, staff.brandId, branchId, orderId);
+    if (!row) throw new ApiError('not_found', 'Order not found');
+    if (row.status !== 'pending') {
+      throw new ApiError('order_not_pending', 'This order is no longer pending');
+    }
+    if (new Date(row.expiresAt).getTime() <= Date.now()) {
+      throw new ApiError('order_expired', 'This order expired before it was accepted');
+    }
+
+    const session = await repository.findOrCreateOpenTableSession(
+      client,
+      staff.brandId,
+      branchId,
+      row.tableId,
+    );
+    await repository.setOrderAccepted(client, orderId, session.id, staff.userId);
+    const tickets = await repository.createTicketsForOrder(
+      client,
+      staff.brandId,
+      branchId,
+      orderId,
+    );
+    await writeAudit(client, {
+      brandId: staff.brandId,
+      branchId,
+      actorType: 'staff',
+      actorId: staff.userId,
+      action: 'order.accepted',
+      entityType: 'order',
+      entityId: orderId,
+      meta: { shortCode: row.shortCode, tableSessionId: session.id, ticketCount: tickets.length },
+    });
+    return { ...row, tableSessionId: session.id, tickets };
+  });
+
+  const order = await repository.findOrderByIdForStaff(staff.brandId, branchId, orderId);
+  if (!order) throw new Error('order vanished after accept');
+  notifyOrder(branchId, approved.deviceSessionId, 'order.updated', orderId, 'accepted');
+  notifyTickets(branchId, orderId, approved.tickets);
+  notifyBranch(branchId, 'table.updated', { tableId: approved.tableId });
+  return order;
+}
+
+export async function rejectOrder(
+  staff: StaffContext,
+  branchId: string,
+  orderId: string,
+  body: unknown,
+): Promise<Order> {
+  const input: RejectOrderRequest = parse(rejectOrderRequestSchema, body);
+  const rejected = await withTransaction(async (client) => {
+    const row = await repository.lockOrderForApproval(client, staff.brandId, branchId, orderId);
+    if (!row) throw new ApiError('not_found', 'Order not found');
+    if (row.status !== 'pending') {
+      throw new ApiError('order_not_pending', 'This order is no longer pending');
+    }
+    if (new Date(row.expiresAt).getTime() <= Date.now()) {
+      throw new ApiError('order_expired', 'This order expired before it was rejected');
+    }
+    await repository.setOrderRejected(client, orderId, input.reason, staff.userId);
+    await writeAudit(client, {
+      brandId: staff.brandId,
+      branchId,
+      actorType: 'staff',
+      actorId: staff.userId,
+      action: 'order.rejected',
+      entityType: 'order',
+      entityId: orderId,
+      meta: { shortCode: row.shortCode, reason: input.reason, note: input.note ?? null },
+    });
+    return row;
+  });
+
+  const order = await repository.findOrderByIdForStaff(staff.brandId, branchId, orderId);
+  if (!order) throw new Error('order vanished after reject');
+  notifyOrder(branchId, rejected.deviceSessionId, 'order.updated', orderId, 'rejected');
+  return order;
+}
+
+export async function placeStaffOrder(
+  staff: StaffContext,
+  branchId: string,
+  idempotencyKey: string,
+  body: unknown,
+): Promise<PlaceOrderResult> {
+  const input: StaffOrderRequest = parse(staffOrderRequestSchema, body);
+  const existing = await repository.findStaffOrderByIdempotencyKey(
+    staff.brandId,
+    staff.userId,
+    idempotencyKey,
+  );
+  if (existing) return { created: false, order: existing };
+
+  const table = await repository.findActiveTableForStaffOrder(
+    staff.brandId,
+    branchId,
+    input.tableId,
+  );
+  if (!table) throw new ApiError('not_found', 'Table not found');
+  const branch = await repository.findBranchOrdering(staff.brandId, branchId);
+  if (!branch) throw new ApiError('not_found', 'Branch not found');
+
+  const { lines, subtotalMinor } = await buildLines(staff.brandId, branchId, input.items);
+  const totalMinor = subtotalMinor;
+
+  const inserted = await withTransaction(async (client) => {
+    const session = await repository.findOrCreateOpenTableSession(
+      client,
+      staff.brandId,
+      branchId,
+      table.id,
+    );
+    const orderInsert = await repository.insertOrder(client, {
+      brandId: staff.brandId,
+      branchId,
+      tableId: table.id,
+      deviceSessionId: null,
+      idempotencyKey,
+      paymentPref: input.paymentPref,
+      note: input.note ?? null,
+      subtotalMinor,
+      totalMinor,
+      currency: branch.currency,
+      pendingOrderTtlMin: 10,
+      businessDayCutoffHour: 4,
+      timezone: 'Asia/Karachi',
+      lines,
+      source: 'staff',
+      status: 'accepted',
+      createdBy: staff.userId,
+      acceptedBy: staff.userId,
+      tableSessionId: session.id,
+    });
+    const tickets = await repository.createTicketsForOrder(
+      client,
+      staff.brandId,
+      branchId,
+      orderInsert.orderId,
+    );
+    await writeAudit(client, {
+      brandId: staff.brandId,
+      branchId,
+      actorType: 'staff',
+      actorId: staff.userId,
+      action: 'order.created_by_staff',
+      entityType: 'order',
+      entityId: orderInsert.orderId,
+      meta: { shortCode: orderInsert.shortCode, tableId: table.id, ticketCount: tickets.length },
+    });
+    return { ...orderInsert, tableId: table.id, tickets };
+  });
+
+  const order = await repository.findOrderByIdForStaff(staff.brandId, branchId, inserted.orderId);
+  if (!order) throw new Error('order vanished after staff insert');
+  notifyOrder(branchId, null, 'order.created', order.id);
+  notifyOrder(branchId, null, 'order.updated', order.id, 'accepted');
+  notifyTickets(branchId, order.id, inserted.tickets);
+  notifyBranch(branchId, 'table.updated', { tableId: inserted.tableId });
+  return { created: true, order };
+}
+
+export async function setOrdering(
+  staff: StaffContext,
+  branchId: string,
+  enabled: boolean,
+): Promise<void> {
+  const updated = await repository.setOrderingEnabled(staff.brandId, branchId, enabled);
+  if (!updated) throw new ApiError('not_found', 'Branch not found');
+  notifyBranch(branchId, 'menu.changed', { enabled });
+  await notifyBranchDevices(staff.brandId, branchId, 'menu.changed', { enabled });
 }

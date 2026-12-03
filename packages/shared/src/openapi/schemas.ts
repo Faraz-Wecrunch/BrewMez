@@ -412,6 +412,74 @@ export type OrderItem = z.infer<typeof orderItemSchema>;
 export type OrderTicket = z.infer<typeof orderTicketSchema>;
 
 // ---------------------------------------------------------------------------
+// Staff floor, approval and realtime (7.3, 7.4, 9, 16.3 and 16.5)
+// ---------------------------------------------------------------------------
+
+export const rejectOrderRequestSchema = z
+  .object({
+    reason: z.enum(['table_empty', 'item_unavailable', 'duplicate_order', 'other']),
+    note: z.string().trim().max(200).optional(),
+  })
+  .strict();
+
+export const orderingRequestSchema = z.object({ enabled: z.boolean() }).strict();
+
+export const staffOrderRequestSchema = z
+  .object({
+    tableId: z.uuid(),
+    items: z.array(placeOrderLineRequestSchema).min(1).max(30),
+    note: z.string().trim().max(300).optional(),
+    paymentPref: z.enum(PAYMENT_PREFS),
+  })
+  .strict();
+
+export const floorPendingOrderSchema = orderSchema.extend({
+  tableId: z.uuid(),
+  tableLabel: z.string(),
+  deviceSessionId: z.uuid().nullable(),
+  deviceLabel: z.string(),
+  newDevice: z.boolean(),
+  minutesWaiting: z.number().int(),
+});
+
+export const floorTableSchema = z.object({
+  id: z.uuid(),
+  label: z.string(),
+  state: z.enum(['empty', 'occupied', 'ready']),
+  runningTotalMinor: minorUnitsSchema,
+  minutesOpen: z.number().int().nullable(),
+  readyCount: z.number().int(),
+});
+
+export const floorReadyTicketSchema = z.object({
+  id: z.uuid(),
+  orderId: z.uuid(),
+  shortCode: z.string(),
+  tableId: z.uuid(),
+  tableLabel: z.string(),
+  station: z.enum(STATIONS),
+  status: z.enum(TICKET_STATUSES),
+});
+
+export const floorSchema = z.object({
+  orderingEnabled: z.boolean(),
+  currency: z.string(),
+  pending: z.array(floorPendingOrderSchema),
+  tables: z.array(floorTableSchema),
+  readyTickets: z.array(floorReadyTicketSchema),
+});
+
+export const floorResponseSchema = z.object({ data: floorSchema });
+
+export type RejectOrderRequest = z.infer<typeof rejectOrderRequestSchema>;
+export type OrderingRequest = z.infer<typeof orderingRequestSchema>;
+export type StaffOrderRequest = z.infer<typeof staffOrderRequestSchema>;
+export type FloorPendingOrder = z.infer<typeof floorPendingOrderSchema>;
+export type FloorTable = z.infer<typeof floorTableSchema>;
+export type FloorReadyTicket = z.infer<typeof floorReadyTicketSchema>;
+export type Floor = z.infer<typeof floorSchema>;
+
+// ---------------------------------------------------------------------------
 // Tables and QR codes (section 8.3, screen A5)
 // ---------------------------------------------------------------------------
 

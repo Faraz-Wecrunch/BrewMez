@@ -51,7 +51,7 @@ interface TicketRow {
   status: Order['tickets'][number]['status'];
 }
 
-async function hydrate(rows: OrderRow[]): Promise<Order[]> {
+export async function hydrate(rows: OrderRow[]): Promise<Order[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((row) => row.id);
   const [items, options, tickets] = await Promise.all([
@@ -297,7 +297,7 @@ export interface NewOrder {
   brandId: string;
   branchId: string;
   tableId: string;
-  deviceSessionId: string;
+  deviceSessionId: string | null;
   idempotencyKey: string;
   paymentPref: Order['paymentPref'];
   note: string | null;
@@ -308,6 +308,12 @@ export interface NewOrder {
   businessDayCutoffHour: number;
   timezone: string;
   lines: NewOrderLine[];
+  /** Staff-entered orders (16.5) are accepted immediately and have no device session. */
+  source?: 'customer' | 'staff';
+  status?: 'pending' | 'accepted';
+  createdBy?: string | null;
+  acceptedBy?: string | null;
+  tableSessionId?: string | null;
 }
 
 export async function insertOrder(
@@ -334,15 +340,18 @@ export async function insertOrder(
     `insert into orders
        (brand_id, branch_id, table_id, device_session_id, status, payment_pref, note,
         subtotal_minor, discount_minor, tax_minor, total_minor, currency, idempotency_key,
-        expires_at, short_code, business_date, source)
-     values ($1, $2, $3, $4, 'pending', $5, $6, $7, 0, 0, $8, $9, $10,
-        now() + make_interval(mins => $11), $12, $13, 'customer')
+        expires_at, short_code, business_date, source, created_by, table_session_id,
+        accepted_at, accepted_by)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, 0, 0, $9, $10, $11,
+        now() + make_interval(mins => $12), $13, $14, $15, $16, $17,
+        $18::timestamptz, $19)
      returning id as "orderId"`,
     [
       input.brandId,
       input.branchId,
       input.tableId,
       input.deviceSessionId,
+      input.status ?? 'pending',
       input.paymentPref,
       input.note,
       input.subtotalMinor,
@@ -352,6 +361,11 @@ export async function insertOrder(
       input.pendingOrderTtlMin,
       shortCode,
       businessDate,
+      input.source ?? 'customer',
+      input.createdBy ?? null,
+      input.tableSessionId ?? null,
+      input.status === 'accepted' ? new Date() : null,
+      input.acceptedBy ?? null,
     ],
   );
   const orderId = order.rows[0]!.orderId;
@@ -392,12 +406,18 @@ export async function insertOrder(
 
 /** Section 7.3: the expiry job moves pending orders past expires_at to expired. */
 export async function expirePendingOrders(): Promise<
-  { id: string; brandId: string; branchId: string }[]
+  { id: string; brandId: string; branchId: string; deviceSessionId: string | null }[]
 > {
-  const { rows } = await pool.query<{ id: string; brandId: string; branchId: string }>(
+  const { rows } = await pool.query<{
+    id: string;
+    brandId: string;
+    branchId: string;
+    deviceSessionId: string | null;
+  }>(
     `update orders set status = 'expired'
      where status = 'pending' and expires_at <= now()
-     returning id, brand_id as "brandId", branch_id as "branchId"`,
+     returning id, brand_id as "brandId", branch_id as "branchId",
+       device_session_id as "deviceSessionId"`,
   );
   return rows;
 }
@@ -412,4 +432,266 @@ export async function cancelPendingOrder(
     [orderId, deviceSessionId],
   );
   return (rowCount ?? 0) > 0;
+}
+
+// ---------------------------------------------------------------------------
+// Staff approval, floor data and staff-entered orders (7.3, 7.4, 8.2, 16.5)
+// ---------------------------------------------------------------------------
+
+const STAFF_ORDER_FIELDS = `
+  o.id, o.short_code as "shortCode", o.status, o.payment_pref as "paymentPref",
+  o.subtotal_minor as "subtotalMinor", o.discount_minor as "discountMinor",
+  o.tax_minor as "taxMinor", o.total_minor as "totalMinor", o.note,
+  o.created_at as "createdAt", o.expires_at as "expiresAt",
+  o.reject_reason as "rejectReason"`;
+
+export interface PendingOrderRow extends OrderRow {
+  tableId: string;
+  tableLabel: string;
+  deviceSessionId: string | null;
+  deviceLabel: string;
+  newDevice: boolean;
+  minutesWaiting: number;
+}
+
+export async function listPendingOrdersForBranch(
+  brandId: string,
+  branchId: string,
+): Promise<PendingOrderRow[]> {
+  const { rows } = await pool.query<PendingOrderRow>(
+    `select ${STAFF_ORDER_FIELDS}, o.table_id as "tableId", t.label as "tableLabel",
+       o.device_session_id as "deviceSessionId", coalesce(ds.label, 'Staff') as "deviceLabel",
+       floor(extract(epoch from (now() - o.created_at)) / 60)::int as "minutesWaiting",
+       (ts.id is not null and not exists (
+         select 1 from orders accepted
+         where accepted.table_session_id = ts.id
+           and accepted.device_session_id = o.device_session_id
+           and accepted.status in ('accepted', 'completed')
+       )) as "newDevice"
+     from orders o
+     join dining_tables t on t.id = o.table_id
+     left join device_sessions ds on ds.id = o.device_session_id
+     left join table_sessions ts on ts.table_id = o.table_id and ts.status = 'open'
+     where o.brand_id = $1 and o.branch_id = $2 and o.status = 'pending'
+     order by o.created_at`,
+    [brandId, branchId],
+  );
+  return rows;
+}
+
+export async function findOrderByIdForStaff(
+  brandId: string,
+  branchId: string,
+  orderId: string,
+): Promise<Order | null> {
+  const { rows } = await pool.query<OrderRow>(
+    `select ${STAFF_ORDER_FIELDS} from orders o
+     where o.id = $1 and o.brand_id = $2 and o.branch_id = $3`,
+    [orderId, brandId, branchId],
+  );
+  return (await hydrate(rows))[0] ?? null;
+}
+
+export async function findStaffOrderByIdempotencyKey(
+  brandId: string,
+  createdBy: string,
+  idempotencyKey: string,
+): Promise<Order | null> {
+  const { rows } = await pool.query<OrderRow>(
+    `select ${STAFF_ORDER_FIELDS} from orders o
+     where o.brand_id = $1 and o.created_by = $2 and o.idempotency_key = $3
+       and o.source = 'staff'`,
+    [brandId, createdBy, idempotencyKey],
+  );
+  return (await hydrate(rows))[0] ?? null;
+}
+
+export interface ApprovalRow {
+  id: string;
+  shortCode: string;
+  status: Order['status'];
+  expiresAt: Date;
+  tableId: string;
+  deviceSessionId: string | null;
+}
+
+export async function lockOrderForApproval(
+  client: PoolClient,
+  brandId: string,
+  branchId: string,
+  orderId: string,
+): Promise<ApprovalRow | null> {
+  const { rows } = await client.query<ApprovalRow>(
+    `select id, short_code as "shortCode", status, expires_at as "expiresAt",
+       table_id as "tableId", device_session_id as "deviceSessionId"
+     from orders where id = $1 and brand_id = $2 and branch_id = $3 for update`,
+    [orderId, brandId, branchId],
+  );
+  return rows[0] ?? null;
+}
+
+export interface TableSessionRef {
+  id: string;
+  openedAt: Date;
+}
+
+/** ON CONFLICT on the partial index makes parallel accepts share one open session (7.3). */
+export async function findOrCreateOpenTableSession(
+  client: PoolClient,
+  brandId: string,
+  branchId: string,
+  tableId: string,
+): Promise<TableSessionRef> {
+  await client.query(
+    `insert into table_sessions (brand_id, branch_id, table_id, status)
+     values ($1, $2, $3, 'open')
+     on conflict (table_id) where status = 'open' do nothing`,
+    [brandId, branchId, tableId],
+  );
+  const { rows } = await client.query<TableSessionRef>(
+    `select id, opened_at as "openedAt" from table_sessions
+     where brand_id = $1 and branch_id = $2 and table_id = $3 and status = 'open'
+     for update`,
+    [brandId, branchId, tableId],
+  );
+  if (!rows[0]) throw new Error('open table session vanished after insert');
+  return rows[0];
+}
+
+export async function setOrderAccepted(
+  client: PoolClient,
+  orderId: string,
+  tableSessionId: string,
+  userId: string,
+): Promise<void> {
+  await client.query(
+    `update orders set status = 'accepted', table_session_id = $2,
+       accepted_at = now(), accepted_by = $3
+     where id = $1`,
+    [orderId, tableSessionId, userId],
+  );
+}
+
+export async function setOrderRejected(
+  client: PoolClient,
+  orderId: string,
+  reason: string,
+  userId: string,
+): Promise<void> {
+  await client.query(
+    `update orders set status = 'rejected', rejected_at = now(), rejected_by = $2,
+       reject_reason = $3
+     where id = $1`,
+    [orderId, userId, reason],
+  );
+}
+
+export async function createTicketsForOrder(
+  client: PoolClient,
+  brandId: string,
+  branchId: string,
+  orderId: string,
+): Promise<TicketRow[]> {
+  const { rows } = await client.query<TicketRow>(
+    `insert into order_tickets (brand_id, branch_id, order_id, station, status)
+     select distinct $1::uuid, $2::uuid, $3::uuid, station, 'new'
+     from order_items where order_id = $3::uuid and voided_at is null
+     on conflict (order_id, station) do nothing
+     returning id, order_id as "orderId", station, status`,
+    [brandId, branchId, orderId],
+  );
+  return rows;
+}
+
+export interface FloorTableRow {
+  id: string;
+  label: string;
+  sessionId: string | null;
+  openedAt: Date | null;
+  runningTotalMinor: string | null;
+  readyCount: number;
+}
+
+export async function listFloorTables(
+  brandId: string,
+  branchId: string,
+): Promise<FloorTableRow[]> {
+  const { rows } = await pool.query<FloorTableRow>(
+    `select t.id, t.label, ts.id as "sessionId", ts.opened_at as "openedAt",
+       coalesce(sum(o.total_minor) filter (where o.status in ('accepted', 'completed')), 0)
+         as "runningTotalMinor",
+       count(ticket.id) filter (where ticket.status = 'ready')::int as "readyCount"
+     from dining_tables t
+     left join table_sessions ts on ts.table_id = t.id and ts.status = 'open'
+     left join orders o on o.table_session_id = ts.id
+     left join order_tickets ticket on ticket.order_id = o.id and ticket.status = 'ready'
+     where t.brand_id = $1 and t.branch_id = $2 and t.active
+     group by t.id, t.label, ts.id, ts.opened_at
+     order by t.label`,
+    [brandId, branchId],
+  );
+  return rows;
+}
+
+export interface ReadyTicketRow extends TicketRow {
+  shortCode: string;
+  tableId: string;
+  tableLabel: string;
+}
+
+export async function listReadyTickets(
+  brandId: string,
+  branchId: string,
+): Promise<ReadyTicketRow[]> {
+  const { rows } = await pool.query<ReadyTicketRow>(
+    `select tk.id, tk.order_id as "orderId", o.short_code as "shortCode",
+       t.id as "tableId", t.label as "tableLabel", tk.station, tk.status
+     from order_tickets tk
+     join orders o on o.id = tk.order_id
+     join dining_tables t on t.id = o.table_id
+     where tk.brand_id = $1 and tk.branch_id = $2 and tk.status = 'ready'
+     order by o.created_at, tk.station`,
+    [brandId, branchId],
+  );
+  return rows;
+}
+
+export async function findBranchOrdering(
+  brandId: string,
+  branchId: string,
+): Promise<{ orderingEnabled: boolean; currency: string } | null> {
+  const { rows } = await pool.query<{ orderingEnabled: boolean; currency: string }>(
+    `select br.ordering_enabled as "orderingEnabled", b.currency
+     from branches br join brands b on b.id = br.brand_id
+     where br.id = $1 and br.brand_id = $2`,
+    [branchId, brandId],
+  );
+  return rows[0] ?? null;
+}
+
+export async function setOrderingEnabled(
+  brandId: string,
+  branchId: string,
+  enabled: boolean,
+): Promise<boolean> {
+  const { rowCount } = await pool.query(
+    'update branches set ordering_enabled = $3 where id = $1 and brand_id = $2',
+    [branchId, brandId, enabled],
+  );
+  return (rowCount ?? 0) > 0;
+}
+
+export async function findActiveTableForStaffOrder(
+  brandId: string,
+  branchId: string,
+  tableId: string,
+): Promise<{ id: string; label: string } | null> {
+  const { rows } = await pool.query<{ id: string; label: string }>(
+    `select t.id, t.label from dining_tables t
+     join branches br on br.id = t.branch_id and br.active
+     join brands b on b.id = t.brand_id and b.active
+     where t.id = $1 and t.brand_id = $2 and t.branch_id = $3 and t.active`,
+    [tableId, brandId, branchId],
+  );
+  return rows[0] ?? null;
 }

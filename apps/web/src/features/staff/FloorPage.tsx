@@ -1,0 +1,404 @@
+import type { Floor, FloorPendingOrder, Order, RejectOrderRequest } from '@brewmez/shared';
+import { formatMoney, REJECT_REASONS } from '@brewmez/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Alert, Button, Dialog, EmptyState, ErrorState, Loading, Section } from '../../components/ui';
+import { api, errorMessage } from '../../lib/api';
+import { useStaffEvents } from '../../lib/events';
+import { useOnline } from '../../lib/online';
+import { useMe } from '../../lib/session';
+import { playChime, soundUnlocked } from '../../lib/sound';
+
+const REASON_LABEL = REJECT_REASONS;
+const REASON_KEYS = Object.keys(REJECT_REASONS) as RejectOrderRequest['reason'][];
+
+function useFloor() {
+  const events = useStaffEvents();
+  const floor = useQuery({
+    queryKey: ['floor'],
+    queryFn: () => api.get<Floor>('/api/s/floor'),
+    refetchInterval: events.unstable ? 10_000 : false,
+  });
+  return { floor, unstable: events.unstable };
+}
+
+/** S2: pending approvals, the tables grid and ready-to-serve tickets. */
+export function FloorPage() {
+  const me = useMe();
+  const online = useOnline();
+  const queryClient = useQueryClient();
+  const { floor } = useFloor();
+  const [rejecting, setRejecting] = useState<FloorPendingOrder | null>(null);
+  const [viewing, setViewing] = useState<string | null>(null);
+  const [reason, setReason] = useState<RejectOrderRequest['reason']>('table_empty');
+  const [note, setNote] = useState('');
+  const [actionError, setActionError] = useState<unknown>(null);
+  const [pauseConfirm, setPauseConfirm] = useState(false);
+  const [flashing, setFlashing] = useState<Set<string>>(new Set());
+  const seen = useRef<Set<string> | null>(null);
+
+  const pendingIds = floor.data?.pending.map((order) => order.id).join(',') ?? '';
+  useEffect(() => {
+    if (!floor.data) return;
+    const ids = new Set(floor.data.pending.map((order) => order.id));
+    if (!seen.current) {
+      seen.current = ids;
+      return;
+    }
+    const fresh = [...ids].filter((id) => !seen.current!.has(id));
+    seen.current = ids;
+    if (fresh.length === 0) return;
+    if (soundUnlocked()) playChime();
+    setFlashing((current) => new Set([...current, ...fresh]));
+    const timer = setTimeout(() => {
+      setFlashing((current) => {
+        const next = new Set(current);
+        for (const id of fresh) next.delete(id);
+        return next;
+      });
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [pendingIds, floor.data]);
+
+  const invalidate = () => void queryClient.invalidateQueries({ queryKey: ['floor'] });
+
+  const accept = useMutation({
+    mutationFn: (id: string) => api.post<Order>(`/api/s/orders/${id}/accept`),
+    onSuccess: async () => {
+      setActionError(null);
+      await queryClient.invalidateQueries({ queryKey: ['floor'] });
+    },
+    onError: (error) => setActionError(error),
+  });
+
+  const reject = useMutation({
+    mutationFn: (input: { id: string; body: RejectOrderRequest }) =>
+      api.post<Order>(`/api/s/orders/${input.id}/reject`, input.body),
+    onSuccess: async () => {
+      setRejecting(null);
+      setNote('');
+      setActionError(null);
+      await queryClient.invalidateQueries({ queryKey: ['floor'] });
+    },
+    onError: (error) => setActionError(error),
+  });
+
+  const ordering = useMutation({
+    mutationFn: (enabled: boolean) => api.post<{ ok: true }>('/api/s/ordering', { enabled }),
+    onSuccess: invalidate,
+    onError: (error) => setActionError(error),
+  });
+
+  if (me.isSuccess && me.data.user.role !== 'floor' && me.data.user.role !== 'manager' && me.data.user.role !== 'owner') {
+    return <Alert tone="info">The floor screen is for floor, manager and owner. Open your station screen.</Alert>;
+  }
+  if (floor.isPending) return <Loading label="Loading the floor" />;
+  if (floor.isError) {
+    return <ErrorState error={floor.error} onRetry={() => void floor.refetch()} />;
+  }
+
+  const data = floor.data;
+  const busy = accept.isPending || reject.isPending || ordering.isPending;
+
+  return (
+    <div className="space-y-4">
+      {!online && <Alert tone="warning">You are offline. Actions are disabled.</Alert>}
+      {Boolean(actionError) && <Alert tone="error">{errorMessage(actionError)}</Alert>}
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-3">
+          <h1 className="text-lg font-semibold text-slate-900">Floor</h1>
+          {data.orderingEnabled ? (
+            <span className="rounded-full bg-green-100 px-2 py-1 text-xs font-medium text-green-800">
+              Ordering open
+            </span>
+          ) : (
+            <span className="rounded-full bg-red-100 px-2 py-1 text-xs font-medium text-red-800">
+              Ordering paused
+            </span>
+          )}
+        </div>
+        <div className="flex gap-2">
+          <Button
+            variant={data.orderingEnabled ? 'secondary' : 'primary'}
+            className="min-h-14"
+            disabled={!online || busy}
+            onClick={() => setPauseConfirm(true)}
+          >
+            {data.orderingEnabled ? 'Pause ordering' : 'Resume ordering'}
+          </Button>
+          <Link
+            to="/staff/new-order"
+            className="inline-flex min-h-14 items-center rounded-md bg-slate-900 px-4 text-sm font-medium text-white"
+          >
+            New order
+          </Link>
+        </div>
+      </div>
+
+      <Section title={`Pending approvals (${data.pending.length})`}>
+        {data.pending.length === 0 ? (
+          <EmptyState>No orders waiting.</EmptyState>
+        ) : (
+          <ul className="space-y-3">
+            {data.pending.map((order) => (
+              <li
+                key={order.id}
+                className={`rounded-lg border p-3 transition ${
+                  flashing.has(order.id)
+                    ? 'border-amber-400 bg-amber-50'
+                    : 'border-slate-200 bg-white'
+                }`}
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-900">
+                      Table {order.tableLabel} · {order.shortCode}
+                      {order.newDevice && (
+                        <span className="ml-2 rounded bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800">
+                          New device
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {order.minutesWaiting} min waiting · {order.deviceLabel} ·{' '}
+                      {order.paymentPref === 'table' ? 'Pay at table' : 'Pay at counter'}
+                    </p>
+                    <ul className="mt-2 text-sm text-slate-700">
+                      {order.items.slice(0, 3).map((line) => (
+                        <li key={line.id}>
+                          {line.quantity}× {line.itemName} ({line.sizeName})
+                        </li>
+                      ))}
+                      {order.items.length > 3 && (
+                        <li className="text-slate-500">and {order.items.length - 3} more</li>
+                      )}
+                    </ul>
+                    {order.note && <p className="mt-1 text-xs text-slate-500">Note: {order.note}</p>}
+                  </div>
+                  <div className="text-right">
+                    <p className="font-semibold text-slate-900">
+                      {formatMoney(order.totalMinor, data.currency)}
+                    </p>
+                    <div className="mt-2 flex flex-wrap justify-end gap-2">
+                      <Button
+                        className="min-h-14 bg-green-600 hover:bg-green-700"
+                        disabled={!online || busy}
+                        onClick={() => accept.mutate(order.id)}
+                      >
+                        Accept
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        className="min-h-14"
+                        disabled={!online || busy}
+                        onClick={() => {
+                          setRejecting(order);
+                          setReason('table_empty');
+                          setNote('');
+                        }}
+                      >
+                        Reject
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        className="min-h-14"
+                        onClick={() => setViewing(order.id)}
+                      >
+                        View order
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Section title="Tables">
+        {data.tables.length === 0 ? (
+          <EmptyState>No tables yet.</EmptyState>
+        ) : (
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            {data.tables.map((table) => (
+              <li
+                key={table.id}
+                className={`rounded-lg border p-3 ${
+                  table.state === 'ready'
+                    ? 'border-amber-400 bg-amber-50'
+                    : table.state === 'occupied'
+                      ? 'border-slate-300 bg-white'
+                      : 'border-slate-200 bg-slate-50'
+                }`}
+              >
+                <p className="font-semibold text-slate-900">{table.label}</p>
+                {table.state === 'empty' ? (
+                  <p className="text-xs text-slate-500">Empty</p>
+                ) : (
+                  <>
+                    <p className="text-xs text-slate-600 capitalize">{table.state}</p>
+                    <p className="text-sm text-slate-800">
+                      {formatMoney(table.runningTotalMinor, data.currency)}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {table.minutesOpen ?? 0} min open
+                      {table.readyCount > 0 ? ` · ${table.readyCount} ready` : ''}
+                    </p>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Section title={`Ready to serve (${data.readyTickets.length})`}>
+        {data.readyTickets.length === 0 ? (
+          <EmptyState>Nothing ready right now.</EmptyState>
+        ) : (
+          <ul className="space-y-2">
+            {data.readyTickets.map((ticket) => (
+              <li
+                key={ticket.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 p-2"
+              >
+                <span className="text-sm text-slate-800">
+                  Table {ticket.tableLabel} · {ticket.shortCode} ·{' '}
+                  <span className="capitalize">{ticket.station}</span>
+                </span>
+                <Button
+                  variant="secondary"
+                  className="min-h-14"
+                  disabled
+                  title="Serving arrives with the stations chunk"
+                >
+                  Mark served
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Dialog
+        open={pauseConfirm}
+        title={data.orderingEnabled ? 'Pause ordering?' : 'Resume ordering?'}
+        onClose={() => setPauseConfirm(false)}
+        footer={
+          <>
+            <Button variant="secondary" className="min-h-14" onClick={() => setPauseConfirm(false)}>
+              Cancel
+            </Button>
+            <Button
+              className="min-h-14"
+              disabled={ordering.isPending}
+              onClick={() => {
+                ordering.mutate(!data.orderingEnabled, {
+                  onSettled: () => setPauseConfirm(false),
+                });
+              }}
+            >
+              {data.orderingEnabled ? 'Pause ordering' : 'Resume ordering'}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-slate-600">
+          {data.orderingEnabled
+            ? 'New customer orders will be refused. Orders already pending or accepted are not affected.'
+            : 'Customers can place orders again.'}
+        </p>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(rejecting)}
+        title={rejecting ? `Reject ${rejecting.shortCode}` : 'Reject order'}
+        onClose={() => setRejecting(null)}
+        footer={
+          <>
+            <Button variant="secondary" className="min-h-14" onClick={() => setRejecting(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              className="min-h-14"
+              disabled={reject.isPending}
+              onClick={() => {
+                if (rejecting) reject.mutate({ id: rejecting.id, body: { reason, note: note.trim() || undefined } });
+              }}
+            >
+              Reject order
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-slate-600">Choose a reason. The customer sees it.</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {REASON_KEYS.map((key) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setReason(key)}
+              className={`min-h-14 rounded-md border px-3 text-sm ${
+                reason === key
+                  ? 'border-slate-900 bg-slate-900 text-white'
+                  : 'border-slate-300 bg-white text-slate-700'
+              }`}
+            >
+              {REASON_LABEL[key]}
+            </button>
+          ))}
+        </div>
+        <label className="mt-3 block text-sm font-medium text-slate-700" htmlFor="reject-note">
+          Note (optional)
+        </label>
+        <textarea
+          id="reject-note"
+          value={note}
+          maxLength={200}
+          onChange={(event) => setNote(event.target.value)}
+          className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+        />
+      </Dialog>
+
+      <ViewOrderDialog orderId={viewing} onClose={() => setViewing(null)} />
+    </div>
+  );
+}
+
+function ViewOrderDialog({ orderId, onClose }: { orderId: string | null; onClose: () => void }) {
+  const order = useQuery({
+    queryKey: ['staff-order', orderId],
+    queryFn: () => api.get<Order>(`/api/s/orders/${orderId}`),
+    enabled: Boolean(orderId),
+  });
+
+  return (
+    <Dialog open={Boolean(orderId)} title="Order" onClose={onClose}>
+      {order.isPending && <Loading label="Loading the order" />}
+      {order.isError && <ErrorState error={order.error} onRetry={() => void order.refetch()} />}
+      {order.data && (
+        <div className="space-y-3 text-sm">
+          <p className="font-semibold text-slate-900">{order.data.shortCode}</p>
+          <ul className="space-y-2">
+            {order.data.items.map((line) => (
+              <li key={line.id} className="flex justify-between gap-2">
+                <span>
+                  {line.quantity}× {line.itemName} ({line.sizeName}){line.options.length > 0 && ` · ${line.options.map((option) => option.name).join(', ')}`}
+                  {line.note && <span className="block text-xs text-slate-500">{line.note}</span>}
+                </span>
+                <span>{line.lineTotalMinor}</span>
+              </li>
+            ))}
+          </ul>
+          {order.data.note && <p className="text-slate-600">Note: {order.data.note}</p>}
+          <p className="text-slate-500">
+            {order.data.paymentPref === 'table' ? 'Pay at table' : 'Pay at counter'}
+          </p>
+        </div>
+      )}
+    </Dialog>
+  );
+}

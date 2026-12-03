@@ -28,6 +28,8 @@ import {
   customerMenuResponseSchema,
   deviceSessionResponseSchema,
   errorResponseSchema,
+  floorResponseSchema,
+  floorSchema,
   healthResponseSchema,
   itemResponseSchema,
   itemsResponseSchema,
@@ -47,8 +49,11 @@ import {
   optionGroupResponseSchema,
   optionGroupsResponseSchema,
   optionGroupSchema,
+  orderingRequestSchema,
   placeOrderRequestSchema,
+  rejectOrderRequestSchema,
   reorderCategoriesRequestSchema,
+  staffOrderRequestSchema,
   staffUserResponseSchema,
   staffUsersResponseSchema,
   staffUserSchema,
@@ -157,6 +162,11 @@ export function buildOpenApiDocument() {
   );
   const customerMenuResponse = registry.register('CustomerMenuResponse', customerMenuResponseSchema);
   const placeOrderRequest = registry.register('PlaceOrderRequest', placeOrderRequestSchema);
+  const rejectOrderRequest = registry.register('RejectOrderRequest', rejectOrderRequestSchema);
+  const orderingRequest = registry.register('OrderingRequest', orderingRequestSchema);
+  const staffOrderRequest = registry.register('StaffOrderRequest', staffOrderRequestSchema);
+  const floor = registry.register('Floor', floorSchema);
+  const floorResponse = registry.register('FloorResponse', floorResponseSchema);
   const order = registry.register('Order', orderSchema);
   const orderResponse = registry.register('OrderResponse', orderResponseSchema);
   const ordersResponse = registry.register('OrdersResponse', ordersResponseSchema);
@@ -940,6 +950,238 @@ export function buildOpenApiDocument() {
       401: errorResponse('No, expired or revoked device session.', 'session_expired', 'This table session ended, please scan the QR code on your table again'),
       404: errorResponse('No such order for this device.', 'not_found', 'Order not found'),
       409: errorResponse('The order is no longer pending.', 'invalid_transition', 'This order can no longer be cancelled'),
+    },
+  });
+
+  // -------------------------------------------------------------------------
+  // Staff floor, approval and realtime (7.3, 7.4, 9, 16.3 and 16.5)
+  // -------------------------------------------------------------------------
+
+  const floorPendingExample = {
+    ...orderExample,
+    tableId: '4d5e6f70-8a9b-4c1d-9e2f-3a4b5c6d7e8f',
+    tableLabel: 'T4',
+    deviceSessionId: '6d7e8f9a-0b1c-4d2e-8f3a-4b5c6d7e8f90',
+    deviceLabel: 'Phone',
+    newDevice: true,
+    minutesWaiting: 2,
+  };
+  const floorExample = {
+    orderingEnabled: true,
+    currency: 'PKR',
+    pending: [floorPendingExample],
+    tables: [
+      {
+        id: '4d5e6f70-8a9b-4c1d-9e2f-3a4b5c6d7e8f',
+        label: 'T1',
+        state: 'occupied',
+        runningTotalMinor: 52000,
+        minutesOpen: 18,
+        readyCount: 0,
+      },
+    ],
+    readyTickets: [
+      {
+        id: '7e8f9a0b-1c2d-4e3f-8a4b-5c6d7e8f9a0b',
+        orderId: orderExample.id,
+        shortCode: orderExample.shortCode,
+        tableId: '4d5e6f70-8a9b-4c1d-9e2f-3a4b5c6d7e8f',
+        tableLabel: 'T1',
+        station: 'bar',
+        status: 'ready',
+      },
+    ],
+  };
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/s/floor',
+    tags: ['staff floor'],
+    summary: 'Floor screen data',
+    description:
+      'Pending orders oldest first with the new-device flag and minutes waiting, the table grid ' +
+      'with running totals, and the tickets that are ready to serve.',
+    security: [{ staffSession: [] }],
+    responses: {
+      200: {
+        description: 'Everything the floor screen shows, from this staff member’s branch.',
+        ...json(floor, { data: floorExample }),
+      },
+      ...staffErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/s/orders/{id}',
+    tags: ['staff floor'],
+    summary: 'One order with lines, tickets, device and approval details',
+    security: [{ staffSession: [] }],
+    responses: {
+      200: { description: 'The order.', ...json(orderResponse, { data: orderExample }) },
+      404: errorResponse('No such order in this branch.', 'not_found', 'Order not found'),
+      ...staffErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/s/orders/{id}/accept',
+    tags: ['staff floor'],
+    summary: 'Accept a pending order',
+    description:
+      'One transaction locks the order and finds or creates the open table session, so parallel ' +
+      'accepts share a single session. Creates one ticket per station and publishes ' +
+      'order.updated, ticket.updated and table.updated after commit.',
+    security: [{ staffSession: [] }],
+    responses: {
+      200: {
+        description: 'Order accepted with its tickets.',
+        ...json(orderResponse, { data: { ...orderExample, status: 'accepted' } }),
+      },
+      404: errorResponse('No such order in this branch.', 'not_found', 'Order not found'),
+      409: errorResponse(
+        'The order is no longer pending or has passed expires_at.',
+        'order_not_pending',
+        'This order is no longer pending',
+      ),
+      ...staffErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/s/orders/{id}/reject',
+    tags: ['staff floor'],
+    summary: 'Reject a pending order with a reason',
+    security: [{ staffSession: [] }],
+    request: {
+      body: { content: { 'application/json': { schema: rejectOrderRequest } } },
+    },
+    responses: {
+      200: {
+        description: 'Order rejected.',
+        ...json(orderResponse, { data: { ...orderExample, status: 'rejected' } }),
+      },
+      400: errorResponse('Body failed validation.', 'validation_failed', 'Invalid request'),
+      404: errorResponse('No such order in this branch.', 'not_found', 'Order not found'),
+      409: errorResponse(
+        'The order is no longer pending or has expired.',
+        'order_not_pending',
+        'This order is no longer pending',
+      ),
+      ...staffErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/s/menu',
+    tags: ['staff floor'],
+    summary: 'Menu for staff-entered orders',
+    description: 'Same payload as the customer menu, available while ordering is paused (16.5).',
+    security: [{ staffSession: [] }],
+    responses: {
+      200: {
+        description: 'Active menu with branch availability.',
+        ...json(customerMenuResponse, { data: customerMenuExample }),
+      },
+      ...staffErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/s/orders',
+    tags: ['staff floor'],
+    summary: 'Take an order at the table',
+    description:
+      'Section 16.5: prices on the server, creates the order already accepted with a table ' +
+      'session and its tickets, and skips the device, cap and ordering checks. Idempotency-Key ' +
+      'is required; replaying it returns the original order.',
+    security: [{ staffSession: [] }],
+    request: {
+      headers: z.object({ 'idempotency-key': z.string().min(1).max(200) }),
+      body: { content: { 'application/json': { schema: staffOrderRequest } } },
+    },
+    responses: {
+      201: {
+        description: 'Order created and accepted.',
+        ...json(orderResponse, { data: { ...orderExample, status: 'accepted' } }),
+      },
+      200: {
+        description: 'The Idempotency-Key was already used; the original order is returned.',
+        ...json(orderResponse, { data: { ...orderExample, status: 'accepted' } }),
+      },
+      400: errorResponse('Body failed validation.', 'validation_failed', 'Invalid request'),
+      404: errorResponse('No such table in this branch.', 'not_found', 'Table not found'),
+      422: errorResponse(
+        'An item, size or option is invalid or unavailable.',
+        'item_invalid',
+        'An item is no longer on the menu',
+      ),
+      ...staffErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/s/ordering',
+    tags: ['staff floor'],
+    summary: 'Pause or resume customer ordering',
+    description: 'Section 16.3: publishes menu.changed to staff and to every live device session.',
+    security: [{ staffSession: [] }],
+    request: {
+      body: { content: { 'application/json': { schema: orderingRequest } } },
+    },
+    responses: {
+      200: {
+        description: 'Ordering state saved.',
+        ...json(okResponse, { data: { ok: true } }),
+      },
+      400: errorResponse('Body failed validation.', 'validation_failed', 'Invalid request'),
+      ...staffErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/s/events',
+    tags: ['realtime'],
+    summary: 'Staff server-sent events',
+    description:
+      'Section 9: event stream for the branch channel. Events are order.created, order.updated, ' +
+      'ticket.updated, table.updated, availability.changed and menu.changed with ids only. A ' +
+      'heartbeat comment every 25 seconds; reconnect by reopening the stream.',
+    security: [{ staffSession: [] }],
+    responses: {
+      200: {
+        description: 'text/event-stream of branch events.',
+        content: { 'text/event-stream': { schema: { type: 'string' } } },
+      },
+      ...staffErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/c/events',
+    tags: ['realtime'],
+    summary: 'Customer device server-sent events',
+    description:
+      'Section 9: only events for this device session. Clients invalidate query keys and refetch ' +
+      'rather than patching state from the payload.',
+    security: [{ deviceSession: [] }],
+    responses: {
+      200: {
+        description: 'text/event-stream of this device’s events.',
+        content: { 'text/event-stream': { schema: { type: 'string' } } },
+      },
+      401: errorResponse(
+        'No, expired or revoked device session.',
+        'session_expired',
+        'This table session ended, please scan the QR code on your table again',
+      ),
     },
   });
 

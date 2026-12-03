@@ -226,6 +226,10 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
   );
 }
 
+export function UnstableBanner({ label = 'Connection unstable, checking updates every 10 seconds' }) {
+  return <div className="bg-amber-50 px-4 py-2 text-center text-sm text-amber-800">{label}</div>;
+}
+
 export function EmptyState({ children }: { children: ReactNode }) {
   return (
     <div className="rounded-md border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">

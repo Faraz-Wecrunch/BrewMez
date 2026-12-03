@@ -2137,6 +2137,808 @@
         ],
         "additionalProperties": false
       },
+      "RejectOrderRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "table_empty",
+              "item_unavailable",
+              "duplicate_order",
+              "other"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "OrderingRequest": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "StaffOrderRequest": {
+        "type": "object",
+        "properties": {
+          "tableId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "itemId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "sizeId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 20
+                },
+                "optionIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "maxItems": 50
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "itemId",
+                "sizeId",
+                "quantity",
+                "optionIds"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 30
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "paymentPref": {
+            "type": "string",
+            "enum": [
+              "table",
+              "counter"
+            ]
+          }
+        },
+        "required": [
+          "tableId",
+          "items",
+          "paymentPref"
+        ],
+        "additionalProperties": false
+      },
+      "Floor": {
+        "type": "object",
+        "properties": {
+          "orderingEnabled": {
+            "type": "boolean"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "pending": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "shortCode": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "accepted",
+                    "rejected",
+                    "cancelled",
+                    "expired",
+                    "completed"
+                  ]
+                },
+                "paymentPref": {
+                  "type": "string",
+                  "enum": [
+                    "table",
+                    "counter"
+                  ]
+                },
+                "subtotalMinor": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "discountMinor": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "taxMinor": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "totalMinor": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "note": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "expiresAt": {
+                  "type": "string"
+                },
+                "rejectReason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "itemId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "sizeId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "optionIds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "itemName": {
+                        "type": "string"
+                      },
+                      "sizeName": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      },
+                      "unitPriceMinor": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "lineTotalMinor": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "voided": {
+                        "type": "boolean"
+                      },
+                      "note": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "options": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "priceDeltaMinor": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "priceDeltaMinor"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "itemId",
+                      "sizeId",
+                      "optionIds",
+                      "itemName",
+                      "sizeName",
+                      "quantity",
+                      "unitPriceMinor",
+                      "lineTotalMinor",
+                      "voided",
+                      "note",
+                      "options"
+                    ]
+                  }
+                },
+                "tickets": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "station": {
+                        "type": "string",
+                        "enum": [
+                          "bar",
+                          "kitchen"
+                        ]
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "new",
+                          "preparing",
+                          "ready",
+                          "served",
+                          "cancelled"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "station",
+                      "status"
+                    ]
+                  }
+                },
+                "tableId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "tableLabel": {
+                  "type": "string"
+                },
+                "deviceSessionId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid"
+                },
+                "deviceLabel": {
+                  "type": "string"
+                },
+                "newDevice": {
+                  "type": "boolean"
+                },
+                "minutesWaiting": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "shortCode",
+                "status",
+                "paymentPref",
+                "subtotalMinor",
+                "discountMinor",
+                "taxMinor",
+                "totalMinor",
+                "note",
+                "createdAt",
+                "expiresAt",
+                "rejectReason",
+                "items",
+                "tickets",
+                "tableId",
+                "tableLabel",
+                "deviceSessionId",
+                "deviceLabel",
+                "newDevice",
+                "minutesWaiting"
+              ]
+            }
+          },
+          "tables": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "empty",
+                    "occupied",
+                    "ready"
+                  ]
+                },
+                "runningTotalMinor": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minutesOpen": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "readyCount": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "state",
+                "runningTotalMinor",
+                "minutesOpen",
+                "readyCount"
+              ]
+            }
+          },
+          "readyTickets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "orderId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "shortCode": {
+                  "type": "string"
+                },
+                "tableId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "tableLabel": {
+                  "type": "string"
+                },
+                "station": {
+                  "type": "string",
+                  "enum": [
+                    "bar",
+                    "kitchen"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "new",
+                    "preparing",
+                    "ready",
+                    "served",
+                    "cancelled"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "orderId",
+                "shortCode",
+                "tableId",
+                "tableLabel",
+                "station",
+                "status"
+              ]
+            }
+          }
+        },
+        "required": [
+          "orderingEnabled",
+          "currency",
+          "pending",
+          "tables",
+          "readyTickets"
+        ]
+      },
+      "FloorResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "orderingEnabled": {
+                "type": "boolean"
+              },
+              "currency": {
+                "type": "string"
+              },
+              "pending": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "shortCode": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "accepted",
+                        "rejected",
+                        "cancelled",
+                        "expired",
+                        "completed"
+                      ]
+                    },
+                    "paymentPref": {
+                      "type": "string",
+                      "enum": [
+                        "table",
+                        "counter"
+                      ]
+                    },
+                    "subtotalMinor": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "discountMinor": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "taxMinor": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "totalMinor": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "note": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string"
+                    },
+                    "rejectReason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "itemId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "sizeId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "optionIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "format": "uuid"
+                            }
+                          },
+                          "itemName": {
+                            "type": "string"
+                          },
+                          "sizeName": {
+                            "type": "string"
+                          },
+                          "quantity": {
+                            "type": "integer"
+                          },
+                          "unitPriceMinor": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "lineTotalMinor": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "voided": {
+                            "type": "boolean"
+                          },
+                          "note": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "priceDeltaMinor": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "priceDeltaMinor"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "itemId",
+                          "sizeId",
+                          "optionIds",
+                          "itemName",
+                          "sizeName",
+                          "quantity",
+                          "unitPriceMinor",
+                          "lineTotalMinor",
+                          "voided",
+                          "note",
+                          "options"
+                        ]
+                      }
+                    },
+                    "tickets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "station": {
+                            "type": "string",
+                            "enum": [
+                              "bar",
+                              "kitchen"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "new",
+                              "preparing",
+                              "ready",
+                              "served",
+                              "cancelled"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "station",
+                          "status"
+                        ]
+                      }
+                    },
+                    "tableId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "tableLabel": {
+                      "type": "string"
+                    },
+                    "deviceSessionId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "deviceLabel": {
+                      "type": "string"
+                    },
+                    "newDevice": {
+                      "type": "boolean"
+                    },
+                    "minutesWaiting": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "shortCode",
+                    "status",
+                    "paymentPref",
+                    "subtotalMinor",
+                    "discountMinor",
+                    "taxMinor",
+                    "totalMinor",
+                    "note",
+                    "createdAt",
+                    "expiresAt",
+                    "rejectReason",
+                    "items",
+                    "tickets",
+                    "tableId",
+                    "tableLabel",
+                    "deviceSessionId",
+                    "deviceLabel",
+                    "newDevice",
+                    "minutesWaiting"
+                  ]
+                }
+              },
+              "tables": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "empty",
+                        "occupied",
+                        "ready"
+                      ]
+                    },
+                    "runningTotalMinor": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "minutesOpen": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "readyCount": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "label",
+                    "state",
+                    "runningTotalMinor",
+                    "minutesOpen",
+                    "readyCount"
+                  ]
+                }
+              },
+              "readyTickets": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "orderId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "shortCode": {
+                      "type": "string"
+                    },
+                    "tableId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "tableLabel": {
+                      "type": "string"
+                    },
+                    "station": {
+                      "type": "string",
+                      "enum": [
+                        "bar",
+                        "kitchen"
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "new",
+                        "preparing",
+                        "ready",
+                        "served",
+                        "cancelled"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "orderId",
+                    "shortCode",
+                    "tableId",
+                    "tableLabel",
+                    "station",
+                    "status"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "orderingEnabled",
+              "currency",
+              "pending",
+              "tables",
+              "readyTickets"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
       "Order": {
         "type": "object",
         "properties": {
@@ -7032,6 +7834,1004 @@
                   "error": {
                     "code": "invalid_transition",
                     "message": "This order can no longer be cancelled"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/s/floor": {
+      "get": {
+        "tags": [
+          "staff floor"
+        ],
+        "summary": "Floor screen data",
+        "description": "Pending orders oldest first with the new-device flag and minutes waiting, the table grid with running totals, and the tickets that are ready to serve.",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Everything the floor screen shows, from this staff member’s branch.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "orderingEnabled": true,
+                    "currency": "PKR",
+                    "pending": [
+                      {
+                        "id": "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+                        "shortCode": "#42",
+                        "status": "pending",
+                        "paymentPref": "table",
+                        "subtotalMinor": 52000,
+                        "discountMinor": 0,
+                        "taxMinor": 0,
+                        "totalMinor": 52000,
+                        "note": null,
+                        "createdAt": "2026-12-03T07:12:00.000Z",
+                        "expiresAt": "2026-12-03T07:22:00.000Z",
+                        "rejectReason": null,
+                        "items": [
+                          {
+                            "id": "8a7b6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
+                            "itemId": "2d8f9a0e-3f4a-4b52-9c6d-7e8f9a0b1c2d",
+                            "sizeId": "1c7f8a9d-2e3f-4a41-8b5c-6d7e8f9a0b1c",
+                            "optionIds": [],
+                            "itemName": "Cappuccino",
+                            "sizeName": "Regular",
+                            "quantity": 1,
+                            "unitPriceMinor": 52000,
+                            "lineTotalMinor": 52000,
+                            "voided": false,
+                            "note": null,
+                            "options": []
+                          }
+                        ],
+                        "tickets": [],
+                        "tableId": "4d5e6f70-8a9b-4c1d-9e2f-3a4b5c6d7e8f",
+                        "tableLabel": "T4",
+                        "deviceSessionId": "6d7e8f9a-0b1c-4d2e-8f3a-4b5c6d7e8f90",
+                        "deviceLabel": "Phone",
+                        "newDevice": true,
+                        "minutesWaiting": 2
+                      }
+                    ],
+                    "tables": [
+                      {
+                        "id": "4d5e6f70-8a9b-4c1d-9e2f-3a4b5c6d7e8f",
+                        "label": "T1",
+                        "state": "occupied",
+                        "runningTotalMinor": 52000,
+                        "minutesOpen": 18,
+                        "readyCount": 0
+                      }
+                    ],
+                    "readyTickets": [
+                      {
+                        "id": "7e8f9a0b-1c2d-4e3f-8a4b-5c6d7e8f9a0b",
+                        "orderId": "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+                        "shortCode": "#42",
+                        "tableId": "4d5e6f70-8a9b-4c1d-9e2f-3a4b5c6d7e8f",
+                        "tableLabel": "T1",
+                        "station": "bar",
+                        "status": "ready"
+                      }
+                    ]
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Floor"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/s/orders/{id}": {
+      "get": {
+        "tags": [
+          "staff floor"
+        ],
+        "summary": "One order with lines, tickets, device and approval details",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The order.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "id": "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+                    "shortCode": "#42",
+                    "status": "pending",
+                    "paymentPref": "table",
+                    "subtotalMinor": 52000,
+                    "discountMinor": 0,
+                    "taxMinor": 0,
+                    "totalMinor": 52000,
+                    "note": null,
+                    "createdAt": "2026-12-03T07:12:00.000Z",
+                    "expiresAt": "2026-12-03T07:22:00.000Z",
+                    "rejectReason": null,
+                    "items": [
+                      {
+                        "id": "8a7b6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
+                        "itemId": "2d8f9a0e-3f4a-4b52-9c6d-7e8f9a0b1c2d",
+                        "sizeId": "1c7f8a9d-2e3f-4a41-8b5c-6d7e8f9a0b1c",
+                        "optionIds": [],
+                        "itemName": "Cappuccino",
+                        "sizeName": "Regular",
+                        "quantity": 1,
+                        "unitPriceMinor": 52000,
+                        "lineTotalMinor": 52000,
+                        "voided": false,
+                        "note": null,
+                        "options": []
+                      }
+                    ],
+                    "tickets": []
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OrderResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such order in this branch.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Order not found"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/s/orders/{id}/accept": {
+      "post": {
+        "tags": [
+          "staff floor"
+        ],
+        "summary": "Accept a pending order",
+        "description": "One transaction locks the order and finds or creates the open table session, so parallel accepts share a single session. Creates one ticket per station and publishes order.updated, ticket.updated and table.updated after commit.",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Order accepted with its tickets.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "id": "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+                    "shortCode": "#42",
+                    "status": "accepted",
+                    "paymentPref": "table",
+                    "subtotalMinor": 52000,
+                    "discountMinor": 0,
+                    "taxMinor": 0,
+                    "totalMinor": 52000,
+                    "note": null,
+                    "createdAt": "2026-12-03T07:12:00.000Z",
+                    "expiresAt": "2026-12-03T07:22:00.000Z",
+                    "rejectReason": null,
+                    "items": [
+                      {
+                        "id": "8a7b6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
+                        "itemId": "2d8f9a0e-3f4a-4b52-9c6d-7e8f9a0b1c2d",
+                        "sizeId": "1c7f8a9d-2e3f-4a41-8b5c-6d7e8f9a0b1c",
+                        "optionIds": [],
+                        "itemName": "Cappuccino",
+                        "sizeName": "Regular",
+                        "quantity": 1,
+                        "unitPriceMinor": 52000,
+                        "lineTotalMinor": 52000,
+                        "voided": false,
+                        "note": null,
+                        "options": []
+                      }
+                    ],
+                    "tickets": []
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OrderResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such order in this branch.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Order not found"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The order is no longer pending or has passed expires_at.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "order_not_pending",
+                    "message": "This order is no longer pending"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/s/orders/{id}/reject": {
+      "post": {
+        "tags": [
+          "staff floor"
+        ],
+        "summary": "Reject a pending order with a reason",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Order rejected.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "id": "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+                    "shortCode": "#42",
+                    "status": "rejected",
+                    "paymentPref": "table",
+                    "subtotalMinor": 52000,
+                    "discountMinor": 0,
+                    "taxMinor": 0,
+                    "totalMinor": 52000,
+                    "note": null,
+                    "createdAt": "2026-12-03T07:12:00.000Z",
+                    "expiresAt": "2026-12-03T07:22:00.000Z",
+                    "rejectReason": null,
+                    "items": [
+                      {
+                        "id": "8a7b6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
+                        "itemId": "2d8f9a0e-3f4a-4b52-9c6d-7e8f9a0b1c2d",
+                        "sizeId": "1c7f8a9d-2e3f-4a41-8b5c-6d7e8f9a0b1c",
+                        "optionIds": [],
+                        "itemName": "Cappuccino",
+                        "sizeName": "Regular",
+                        "quantity": 1,
+                        "unitPriceMinor": 52000,
+                        "lineTotalMinor": 52000,
+                        "voided": false,
+                        "note": null,
+                        "options": []
+                      }
+                    ],
+                    "tickets": []
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OrderResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body failed validation.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_failed",
+                    "message": "Invalid request"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such order in this branch.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Order not found"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The order is no longer pending or has expired.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "order_not_pending",
+                    "message": "This order is no longer pending"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/s/menu": {
+      "get": {
+        "tags": [
+          "staff floor"
+        ],
+        "summary": "Menu for staff-entered orders",
+        "description": "Same payload as the customer menu, available while ordering is paused (16.5).",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active menu with branch availability.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "currency": "PKR",
+                    "ordering": {
+                      "open": true,
+                      "reason": "none",
+                      "message": ""
+                    },
+                    "categories": [
+                      {
+                        "id": "0b6f7a8c-1d2e-4f30-9a4b-5c6d7e8f9a0b",
+                        "name": "Hot Drinks",
+                        "items": [
+                          {
+                            "id": "2d8f9a0e-3f4a-4b52-9c6d-7e8f9a0b1c2d",
+                            "name": "Cappuccino",
+                            "description": null,
+                            "imageUrl": null,
+                            "available": true,
+                            "sizes": [
+                              {
+                                "id": "1c7f8a9d-2e3f-4a41-8b5c-6d7e8f9a0b1c",
+                                "name": "Regular",
+                                "priceMinor": 68000,
+                                "isDefault": true
+                              }
+                            ],
+                            "optionGroups": [
+                              {
+                                "id": "4f0a1b2c-5b6c-4d74-9e8f-9a0b1c2d3e4f",
+                                "name": "Milk",
+                                "minSelect": 0,
+                                "maxSelect": 1,
+                                "options": [
+                                  {
+                                    "id": "3e9f0a1f-4a5b-4c63-8d7e-8f9a0b1c2d3e",
+                                    "name": "Oat Milk",
+                                    "priceDeltaMinor": 50000,
+                                    "available": true
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerMenuResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/s/orders": {
+      "post": {
+        "tags": [
+          "staff floor"
+        ],
+        "summary": "Take an order at the table",
+        "description": "Section 16.5: prices on the server, creates the order already accepted with a table session and its tickets, and skips the device, cap and ordering checks. Idempotency-Key is required; replaying it returns the original order.",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "required": true,
+            "name": "idempotency-key",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The Idempotency-Key was already used; the original order is returned.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "id": "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+                    "shortCode": "#42",
+                    "status": "accepted",
+                    "paymentPref": "table",
+                    "subtotalMinor": 52000,
+                    "discountMinor": 0,
+                    "taxMinor": 0,
+                    "totalMinor": 52000,
+                    "note": null,
+                    "createdAt": "2026-12-03T07:12:00.000Z",
+                    "expiresAt": "2026-12-03T07:22:00.000Z",
+                    "rejectReason": null,
+                    "items": [
+                      {
+                        "id": "8a7b6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
+                        "itemId": "2d8f9a0e-3f4a-4b52-9c6d-7e8f9a0b1c2d",
+                        "sizeId": "1c7f8a9d-2e3f-4a41-8b5c-6d7e8f9a0b1c",
+                        "optionIds": [],
+                        "itemName": "Cappuccino",
+                        "sizeName": "Regular",
+                        "quantity": 1,
+                        "unitPriceMinor": 52000,
+                        "lineTotalMinor": 52000,
+                        "voided": false,
+                        "note": null,
+                        "options": []
+                      }
+                    ],
+                    "tickets": []
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OrderResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Order created and accepted.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "id": "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+                    "shortCode": "#42",
+                    "status": "accepted",
+                    "paymentPref": "table",
+                    "subtotalMinor": 52000,
+                    "discountMinor": 0,
+                    "taxMinor": 0,
+                    "totalMinor": 52000,
+                    "note": null,
+                    "createdAt": "2026-12-03T07:12:00.000Z",
+                    "expiresAt": "2026-12-03T07:22:00.000Z",
+                    "rejectReason": null,
+                    "items": [
+                      {
+                        "id": "8a7b6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
+                        "itemId": "2d8f9a0e-3f4a-4b52-9c6d-7e8f9a0b1c2d",
+                        "sizeId": "1c7f8a9d-2e3f-4a41-8b5c-6d7e8f9a0b1c",
+                        "optionIds": [],
+                        "itemName": "Cappuccino",
+                        "sizeName": "Regular",
+                        "quantity": 1,
+                        "unitPriceMinor": 52000,
+                        "lineTotalMinor": 52000,
+                        "voided": false,
+                        "note": null,
+                        "options": []
+                      }
+                    ],
+                    "tickets": []
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OrderResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body failed validation.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_failed",
+                    "message": "Invalid request"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such table in this branch.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Table not found"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "An item, size or option is invalid or unavailable.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "item_invalid",
+                    "message": "An item is no longer on the menu"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/s/ordering": {
+      "post": {
+        "tags": [
+          "staff floor"
+        ],
+        "summary": "Pause or resume customer ordering",
+        "description": "Section 16.3: publishes menu.changed to staff and to every live device session.",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderingRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ordering state saved.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "ok": true
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body failed validation.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_failed",
+                    "message": "Invalid request"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/s/events": {
+      "get": {
+        "tags": [
+          "realtime"
+        ],
+        "summary": "Staff server-sent events",
+        "description": "Section 9: event stream for the branch channel. Events are order.created, order.updated, ticket.updated, table.updated, availability.changed and menu.changed with ids only. A heartbeat comment every 25 seconds; reconnect by reopening the stream.",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "text/event-stream of branch events.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/c/events": {
+      "get": {
+        "tags": [
+          "realtime"
+        ],
+        "summary": "Customer device server-sent events",
+        "description": "Section 9: only events for this device session. Clients invalidate query keys and refetch rather than patching state from the payload.",
+        "security": [
+          {
+            "deviceSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "text/event-stream of this device’s events.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No, expired or revoked device session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "session_expired",
+                    "message": "This table session ended, please scan the QR code on your table again"
                   }
                 },
                 "schema": {

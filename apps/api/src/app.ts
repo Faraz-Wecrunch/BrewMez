@@ -13,9 +13,11 @@ import { authRouter } from './modules/auth/routes.js';
 import { customerRouter } from './modules/customer/routes.js';
 import { adminMenuRouter, availabilityRouter } from './modules/menu/routes.js';
 import { customerOrdersRouter } from './modules/orders/routes.js';
+import { staffOrdersRouter } from './modules/orders/staff-routes.js';
 import { adminSettingsRouter } from './modules/settings/routes.js';
 import { adminStaffRouter } from './modules/staff/routes.js';
 import { adminTablesRouter } from './modules/tables/routes.js';
+import { customerEventsRouter, staffEventsRouter } from './realtime/routes.js';
 
 export const app = express();
 app.disable('x-powered-by');
@@ -49,13 +51,17 @@ app.use('/api/s/auth', authRouter);
 // Customer routes authenticate per route: /session is the only one without the ds cookie.
 app.use('/api/c', customerRouter);
 app.use('/api/c', customerOrdersRouter);
+app.use('/api/c', customerEventsRouter);
 // Staff and admin routes get the tenant context from the session cookie, never from the body.
 app.use('/api/a', authenticate);
 app.use('/api/a', adminMenuRouter);
 app.use('/api/a', adminTablesRouter);
 app.use('/api/a', adminStaffRouter);
 app.use('/api/a', adminSettingsRouter);
-app.use('/api/s', authenticate, availabilityRouter);
+app.use('/api/s', authenticate);
+app.use('/api/s', availabilityRouter);
+app.use('/api/s', staffOrdersRouter);
+app.use('/api/s', staffEventsRouter);
 
 app.use(notFound);
 app.use(errorHandler);

@@ -12,6 +12,11 @@ import { CustomerMenuPage } from './features/customer/CustomerMenuPage';
 import { EntryPage } from './features/customer/EntryPage';
 import { OrderDetailPage, OrdersPage } from './features/customer/OrdersPage';
 import { ScanScreen } from './features/customer/ScanScreen';
+import { FloorPage } from './features/staff/FloorPage';
+import { NewOrderPage } from './features/staff/NewOrderPage';
+import { StaffLayout } from './features/staff/StaffLayout';
+import { StaffLoginPage } from './features/staff/StaffLoginPage';
+import { StationPage } from './features/staff/StationPage';
 
 export function App() {
   return (
@@ -42,6 +47,16 @@ export function App() {
         <Route path="tables" element={<TablesPage />} />
         <Route path="staff" element={<StaffPage />} />
         <Route path="settings" element={<SettingsPage />} />
+      </Route>
+
+      {/* Staff area (section 10.2) */}
+      <Route path="/staff/login" element={<StaffLoginPage />} />
+      <Route path="/staff" element={<StaffLayout />}>
+        <Route index element={<Navigate to="floor" replace />} />
+        <Route path="floor" element={<FloorPage />} />
+        <Route path="new-order" element={<NewOrderPage />} />
+        <Route path="bar" element={<StationPage />} />
+        <Route path="kitchen" element={<StationPage />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

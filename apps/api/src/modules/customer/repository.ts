@@ -276,3 +276,30 @@ export async function listMenuRows(brandId: string, branchId: string): Promise<M
     unavailableOptions: new Set(optionAvailability.rows.map((row) => row.id)),
   };
 }
+
+export interface BranchMenuContext {
+  brandId: string;
+  branchId: string;
+  currency: string;
+  orderingEnabled: boolean;
+  openingHours: OpeningHours | null;
+  timezone: string;
+}
+
+/** The staff menu (S7) needs the same payload as a device, without a device session. */
+export async function findBranchMenuContext(
+  brandId: string,
+  branchId: string,
+): Promise<BranchMenuContext | null> {
+  const { rows } = await pool.query<BranchMenuContext>(
+    `select br.brand_id as "brandId", br.id as "branchId", t.currency,
+       br.ordering_enabled as "orderingEnabled", bs.opening_hours as "openingHours",
+       br.timezone
+     from branches br
+     join brands t on t.id = br.brand_id
+     left join branch_settings bs on bs.branch_id = br.id
+     where br.id = $1 and br.brand_id = $2 and br.active and t.active`,
+    [branchId, brandId],
+  );
+  return rows[0] ?? null;
+}

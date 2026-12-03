@@ -15,6 +15,7 @@ import type { z } from 'zod';
 import { writeAudit } from '../../audit.js';
 import { withTransaction } from '../../db/tx.js';
 import { ApiError } from '../../middleware/error.js';
+import { notifyBranch, notifyBranchDevices } from '../../realtime/notify.js';
 import * as repository from './repository.js';
 
 type CreateCategoryInput = z.infer<typeof createCategoryRequestSchema>;
@@ -332,6 +333,10 @@ export async function setItemAvailability(input: {
 }): Promise<void> {
   const updated = await withTransaction((client) => repository.setItemAvailability(client, input));
   if (!updated) throw notFound('Item');
+  // 7.6: an availability change reaches staff and every live customer menu.
+  const data = { itemId: input.itemId };
+  notifyBranch(input.branchId, 'availability.changed', data);
+  await notifyBranchDevices(input.brandId, input.branchId, 'availability.changed', data);
 }
 
 export async function setOptionAvailability(input: {
@@ -345,6 +350,9 @@ export async function setOptionAvailability(input: {
     repository.setOptionAvailability(client, input),
   );
   if (!updated) throw notFound('Option');
+  const data = { optionId: input.optionId };
+  notifyBranch(input.branchId, 'availability.changed', data);
+  await notifyBranchDevices(input.brandId, input.branchId, 'availability.changed', data);
 }
 
 export function listAvailability(brandId: string, branchId: string, search: string) {

@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-03 · Current chunk: 6 complete · Next: 7 (floor and approval with realtime)
+Last updated: 2026-12-03 · Current chunk: 7 complete · Next: 8 (stations and serving)
 
 ## Done
 
@@ -230,13 +230,59 @@ Last updated: 2026-12-03 · Current chunk: 6 complete · Next: 7 (floor and appr
   write using another brand's item.
 - No migration was needed; 005/007 already contain orders, short codes, business dates and counters.
 
-## Next: chunk 7 (floor and approval with realtime)
+### Chunk 7 — floor and approval with realtime
 
-Staff login screen, S2 pending zone, accept and reject transactions, ticket creation, the SSE hub
-for staff and devices, sound and wake lock. Done when parallel accepts create one table session and
-the customer screen updates live. Load 7.3, 7.4, 9, 10.2. Chunk 6 left `order.updated` publishing
-to this chunk: the expiry job currently only logs, and C5 refreshes on demand. Reuse the shared order
-schemas and the `ordering_closed` code already in the contract.
+- Staff app shell: S1 `/staff/login` routes floor/manager/owner to `/staff/floor`, bar to
+  `/staff/bar`, kitchen to `/staff/kitchen`. The layout shows branch, role, connection state, the
+  Sound on/off toggle with the "Tap to enable sound" banner, and Log out. The wake lock is
+  requested on mount and re-requested when the page becomes visible; it is released on unmount.
+  The forced-change screen moved to `apps/web/src/components/ChangePasswordScreen.tsx` and is
+  shared with the admin layout.
+- S2 `/staff/floor`: pending cards oldest first with table label, minutes waiting, first 3 lines
+  then "+N more", total, payment preference, the derived device label and the New device badge.
+  Accept is one tap; Reject opens a sheet with the four reason chips and an optional note; View
+  order shows the full order. A new pending card plays the chime (once sound is unlocked) and
+  flashes for 3 seconds. Zone B is the table grid (Empty / Occupied with running total and minutes
+  / Has ready items); Zone C lists ready tickets. The pause switch is a confirm dialog and shows
+  the red "Ordering paused" label.
+- API behind `authenticate`, `rejectPasswordChangePending` and `order.accept_reject`:
+  `GET /s/floor`, `GET /s/menu`, `GET /s/orders/:id`,
+  `POST /s/orders/:id/accept`, `POST /s/orders/:id/reject`, `POST /s/orders` (16.5) and
+  `POST /s/ordering` (16.3). All seven are in the OpenAPI contract, as are the two SSE routes.
+- Accept runs in one transaction: lock the order, reject a non-pending or expired one, find or
+  create the open table session with `ON CONFLICT ... WHERE status = 'open'`, set accepted, insert
+  one ticket per distinct station, write `order.accepted`. Two simultaneous accepts therefore end
+  with one session and one ticket set; the loser gets `409 order_not_pending`. Reject stores one of
+  the four reasons and writes `order.rejected`. The shared line builder (steps 6–9 of 7.2) now
+  serves both customer and staff orders.
+- Staff orders are created directly as accepted with a table session, tickets, `source = staff`,
+  `created_by` and `order.created_by_staff`, keyed by `Idempotency-Key` per staff user. They skip
+  the device, blocked-device, pending-limit, order-cap and ordering-open checks, so staff can take
+  orders while customer ordering is paused.
+- Realtime hub (section 9): in-memory channels `branch:{id}` and `device:{id}`, `text/event-stream`
+  with ids, a 25-second heartbeat comment and `X-Accel-Buffering: no`. `GET /api/s/events` joins the
+  staff branch channel; `GET /api/c/events` joins only the device's own channel. Publishing happens
+  after commit from placement, accept, reject, cancel, the expiry job, staff orders, the pause
+  switch and both availability toggles (those also fan out to live device sessions). Events carry
+  ids only.
+- Web realtime: `src/lib/events.ts` invalidates query keys on every event and refetches on reopen.
+  After 3 failed opens it sets the unstable flag, shows the amber banner and the customer queries
+  poll every 10 seconds (staff queries too). Clients never patch state from event payloads.
+- Tests: 130 API (up from 117) and 27 shared. `floor.test.ts` proves accept creates one session and
+  one ticket, two parallel accepts share that session, reject reasons and the second-decision
+  refusal, expired accept, the role matrix, floor data and its running total, staff orders with
+  tickets and idempotency, staff orders while paused, and the hub (channel isolation plus
+  `order.updated` from expiry). The cross-tenant harness now probes floor data, order read/accept,
+  staff orders and the staff menu across brands.
+- No migration was needed. `npm run typecheck`, `npm test`, `npm run openapi:check` and
+  `npm run web:build` all pass.
+
+## Next: chunk 8 (stations and serving)
+
+Tickets API, screens S3 (bar and kitchen), served from the floor and the C5 progress strip. Load
+7.4, 8.2, 10.2. Chunk 7 created the tickets and publishes `ticket.updated`; the status transitions
+themselves are this chunk. The floor's Mark served button is deliberately disabled until then, and
+`/staff/bar` and `/staff/kitchen` are placeholders.
 
 The CI pipeline itself (install, typecheck, tests, audit, secret scan) is section 12, built with
 chunk 10; `npm test` and `npm run openapi:check` are already the commands it will call.
@@ -356,6 +402,26 @@ chunk 10; `npm test` and `npm run openapi:check` are already the commands it wil
 40. **C5 ships a Refresh button rather than a custom pull gesture.** The browser's native
     pull-to-refresh and the button both refetch; the in-app gesture can follow with the PWA work in
     chunk 11. SSE remains the primary update path in chunk 7.
+41. **Ticket transitions are chunk 8.** Chunk 7 creates the tickets and publishes `ticket.updated`
+    because acceptance needs them, but Start/Ready/Served endpoints and the S3 station screens are
+    the stations chunk. The floor's Mark served button is disabled with a note, and the station
+    routes show a placeholder.
+42. **The SSE hub is in memory** (`src/realtime/hub.ts`), as section 9 describes for one instance.
+    `clearHub()` exists for tests only. Multi-instance needs Postgres `LISTEN/NOTIFY` or Redis.
+43. **Realtime events carry ids only and clients never patch state from them**; every listener
+    invalidates TanStack Query keys. The `useCustomerEvents`/`useStaffEvents` hooks reconnect
+    themselves, refetch on every reopen, and after 3 failed opens switch the screen to 10-second
+    polling with the amber banner (section 9).
+44. **Staff menu and staff orders reuse the customer payload and line builder.** `GET /s/menu`
+    returns the same shape as `GET /c/menu` so S7 can reuse C3's item sheet, and pricing/option
+    rules run through the same `buildLines` used by 7.2.
+45. **The staff order's pending TTL is 10 minutes and its business date uses Asia/Karachi and the
+    4 am cutoff only as a fallback.** The insert path currently passes the defaults rather than
+    reading `branch_settings`; with staff orders created accepted the TTL is never used. Fix with
+    chunk 9's billing work if staff-entered pending orders ever appear.
+46. **`reject_reason` stores the reason key only** (`table_empty`, `item_unavailable`,
+    `duplicate_order`, `other`); the free-text note goes to the audit row. C5 already maps the key
+    through `REJECT_REASONS`.
 
 ## Open questions
 
@@ -387,6 +453,8 @@ Each file is one transaction; revert in reverse order and only with the pilot st
 - Chunk 4 added no migration either.
 - Chunk 5 added no migration.
 - Chunk 6 added no migration; order placement uses the existing 005/007 tables.
+- Chunk 7 added no migration; it uses `table_sessions`, `order_tickets`, `branch_order_counters`,
+  `branches.ordering_enabled` and the existing indexes.
 
 ## Environment notes
 
@@ -423,11 +491,12 @@ D:\Work\BrewMez\
     src\  config.ts  env.ts  logger.ts  app.ts  main.ts  audit.ts  validation.ts
           db\  pool.ts  migrate.ts  tx.ts  migrations\001..007_*.sql
           middleware\  request-id.ts  error.ts  auth.ts  auth-device.ts  security.ts
+          realtime\  hub.ts  notify.ts  routes.ts
           modules\auth\  password.ts  session.ts  login-limiter.ts  repository.ts
                           service.ts  routes.ts
           modules\customer\  session.ts  session-limiter.ts  device-limit.ts  ordering.ts
                              ordering.test.ts  repository.ts  service.ts  routes.ts
-          modules\orders\  repository.ts  service.ts  routes.ts  expiry.ts
+          modules\orders\  repository.ts  service.ts  routes.ts  staff-routes.ts  expiry.ts
           modules\menu\  repository.ts  service.ts  routes.ts
           modules\tables\  repository.ts  service.ts  routes.ts
           modules\staff\  repository.ts  service.ts  routes.ts
@@ -435,12 +504,13 @@ D:\Work\BrewMez\
     test\  db.ts  fixtures.ts  auth-fixtures.ts  global-setup.ts  setup-env.ts  db-url.ts
            auth.test.ts  menu.test.ts  seed.test.ts  permissions.test.ts  tenancy.test.ts
            scripts.test.ts  constraints.test.ts  health.test.ts  tables.test.ts
-           staff.test.ts  settings.test.ts  customer.test.ts  orders.test.ts
+           staff.test.ts  settings.test.ts  customer.test.ts  orders.test.ts  floor.test.ts
   apps\web\
     package.json  tsconfig.json  vite.config.ts  index.html
     src\  main.tsx  App.tsx  styles.css
           lib\  api.ts  money.ts  session.ts  table.ts  customer-api.ts  online.ts
-          components\  ui.tsx
+                 events.ts  sound.ts
+          components\  ui.tsx  ChangePasswordScreen.tsx
           features\admin\  AdminLayout.tsx  LoginPage.tsx
             menu\  MenuPage.tsx  ItemEditorPage.tsx
             option-groups\  OptionGroupsPage.tsx
@@ -450,4 +520,6 @@ D:\Work\BrewMez\
           features\customer\  EntryPage.tsx  CustomerMenuPage.tsx  ItemSheet.tsx
                              CartBar.tsx  CartPage.tsx  OrdersPage.tsx  ScanScreen.tsx
                              store.ts
+          features\staff\  StaffLayout.tsx  StaffLoginPage.tsx  FloorPage.tsx
+                            NewOrderPage.tsx  StationPage.tsx
 ```

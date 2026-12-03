@@ -182,4 +182,62 @@ describe('tenant isolation', () => {
     expect(foreignWrite.status).toBe(422);
     expect(foreignWrite.body.error.code).toBe('item_invalid');
   });
+
+  it('never accepts, reads or staff-orders across brands', async () => {
+    const first = await createTenant('floor');
+    const second = await createTenant('floor');
+    const firstTable = await createTable(first.brandId, first.branchId, 'A1');
+    const firstItem = await createItem(first.brandId);
+
+    // A pending order on the first brand's table, placed by a customer.
+    const qr = await testPool.query<{ qr_token: string }>(
+      'select qr_token from dining_tables where id = $1',
+      [firstTable],
+    );
+    const session = await request(app)
+      .post('/api/c/session')
+      .set(CSRF_HEADERS)
+      .send({ qrToken: qr.rows[0]!.qr_token, clientDeviceId: 'device-tenant-1' });
+    const cookie = (session.headers['set-cookie']?.[0] ?? '').split(';')[0]!;
+    const order = await request(app)
+      .post('/api/c/orders')
+      .set(CSRF_HEADERS)
+      .set('cookie', cookie)
+      .set('idempotency-key', 'tenant-floor-1')
+      .send({
+        items: [{ itemId: firstItem.itemId, sizeId: firstItem.sizeId, quantity: 1, optionIds: [] }],
+        paymentPref: 'table',
+      });
+    expect(order.status).toBe(201);
+    const orderId = order.body.data.id as string;
+
+    const foreignFloor = await second.agent.get('/api/s/floor');
+    expect(foreignFloor.body.data.pending).toEqual([]);
+
+    const foreignRead = await second.agent.get(`/api/s/orders/${orderId}`);
+    expect(foreignRead.status).toBe(404);
+
+    const foreignAccept = await second.agent
+      .post(`/api/s/orders/${orderId}/accept`)
+      .set(CSRF_HEADERS);
+    expect(foreignAccept.status).toBe(404);
+
+    const foreignStaffOrder = await second.agent
+      .post('/api/s/orders')
+      .set(CSRF_HEADERS)
+      .set('idempotency-key', 'tenant-staff-1')
+      .send({
+        tableId: firstTable,
+        items: [{ itemId: firstItem.itemId, sizeId: firstItem.sizeId, quantity: 1, optionIds: [] }],
+        paymentPref: 'table',
+      });
+    expect(foreignStaffOrder.status).toBe(404);
+
+    const foreignMenu = await second.agent.get('/api/s/menu');
+    expect(
+      foreignMenu.body.data.categories.flatMap((category: { items: { id: string }[] }) =>
+        category.items.map((item) => item.id),
+      ),
+    ).not.toContain(firstItem.itemId);
+  });
 });
