@@ -1,0 +1,339 @@
+import type { CustomerItem, CustomerMenu, Order, PaymentPref } from '@brewmez/shared';
+import { formatMoney } from '@brewmez/shared';
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Alert, Button, EmptyState, ErrorState, Loading } from '../../components/ui';
+import { api, ApiError, errorMessage } from '../../lib/api';
+import { fetchMenu } from '../../lib/customer-api';
+import { useOnline } from '../../lib/online';
+import { loadSession } from '../../lib/table';
+import { ItemSheet } from './ItemSheet';
+import { PrivacyFooter, ScanScreen } from './ScanScreen';
+import type { CartLine } from './store';
+import { cartTotal, useCart } from './store';
+
+function findItem(menu: CustomerMenu, itemId: string): CustomerItem | undefined {
+  for (const category of menu.categories) {
+    const item = category.items.find((entry) => entry.id === itemId);
+    if (item) return item;
+  }
+  return undefined;
+}
+
+function errorIds(error: unknown, key: 'itemIds' | 'optionIds'): Set<string> {
+  return error instanceof ApiError ? new Set(error.fields?.[key] ?? []) : new Set();
+}
+
+/** C4: cart lines, order note, payment choice and the idempotent submit. */
+export function CartPage() {
+  const session = loadSession();
+  const qrToken = session?.qrToken ?? '';
+  const navigate = useNavigate();
+  const online = useOnline();
+  const lines = useCart((state) => state.lines);
+  const setQuantity = useCart((state) => state.setQuantity);
+  const removeLine = useCart((state) => state.remove);
+  const clear = useCart((state) => state.clear);
+  const [note, setNote] = useState('');
+  const [paymentPref, setPaymentPref] = useState<PaymentPref | ''>('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [editLine, setEditLine] = useState<CartLine | null>(null);
+  const idempotencyKey = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (qrToken) useCart.getState().setTable(qrToken);
+  }, [qrToken]);
+
+  const menu = useQuery({
+    queryKey: ['customer-menu', qrToken],
+    queryFn: () => fetchMenu(qrToken),
+    enabled: Boolean(qrToken),
+  });
+
+  if (!session) return <Navigate to="/" replace />;
+
+  if (menu.isError && menu.error instanceof ApiError && menu.error.code === 'session_expired') {
+    return (
+      <ScanScreen
+        title="Scan again"
+        message="This table session ended, please scan the QR code on your table again."
+      />
+    );
+  }
+
+  if (error instanceof ApiError && error.code === 'session_expired') {
+    return (
+      <ScanScreen
+        title="Scan again"
+        message="This table session ended, please scan the QR code on your table again."
+      />
+    );
+  }
+
+  if (menu.isPending) {
+    return (
+      <main className="p-4">
+        <Loading label="Loading your cart" />
+      </main>
+    );
+  }
+
+  if (menu.isError) {
+    return (
+      <main className="p-4">
+        <ErrorState error={menu.error} onRetry={() => void menu.refetch()} />
+      </main>
+    );
+  }
+
+  const data = menu.data;
+  const totalMinor = cartTotal(lines);
+  const soldOutItems = errorIds(error, 'itemIds');
+  const soldOutOptions = errorIds(error, 'optionIds');
+  const hasSoldOut = soldOutItems.size > 0 || soldOutOptions.size > 0;
+  const lineHasSoldOut = (line: CartLine) =>
+    soldOutItems.has(line.itemId) || line.optionIds.some((id) => soldOutOptions.has(id));
+
+  function removeSoldOut() {
+    for (const line of lines) {
+      if (lineHasSoldOut(line)) removeLine(line.key);
+    }
+    setError(null);
+  }
+
+  async function submit() {
+    if (!paymentPref || lines.length === 0 || sending) return;
+    setError(null);
+    setSending(true);
+    if (!idempotencyKey.current) idempotencyKey.current = crypto.randomUUID();
+    try {
+      const order = await api.post<Order>(
+        '/api/c/orders',
+        {
+          items: lines.map((line) => ({
+            itemId: line.itemId,
+            sizeId: line.sizeId,
+            quantity: line.quantity,
+            optionIds: line.optionIds,
+            ...(line.note ? { note: line.note } : {}),
+          })),
+          ...(note.trim() ? { note: note.trim() } : {}),
+          paymentPref,
+        },
+        { 'idempotency-key': idempotencyKey.current },
+      );
+      idempotencyKey.current = null;
+      clear();
+      navigate(`/orders/${order.id}`, { replace: true });
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <main className="mx-auto min-h-full w-full max-w-2xl bg-white pb-8">
+      {!online && (
+        <div className="bg-slate-900 px-4 py-2 text-center text-sm text-white">
+          You are offline. Some things may not update.
+        </div>
+      )}
+
+      <header className="border-b border-slate-200 px-4 py-3">
+        <div className="flex items-center justify-between gap-2">
+          <Link to="/menu" className="text-sm text-slate-600 underline">
+            Back to menu
+          </Link>
+          <p className="text-xs text-slate-500">Table {session.tableLabel}</p>
+        </div>
+        <h1 className="mt-2 text-lg font-semibold text-slate-900">Your cart</h1>
+      </header>
+
+      {!data.ordering.open && (
+        <div className="bg-amber-50 px-4 py-2 text-sm text-amber-800">
+          {data.ordering.message || 'Ordering is paused right now, please ask staff.'}
+        </div>
+      )}
+
+      {lines.length === 0 ? (
+        <div className="p-4">
+          <EmptyState>Your cart is empty.</EmptyState>
+          <Link
+            to="/menu"
+            className="mt-4 inline-flex rounded-md bg-slate-900 px-3 py-2 text-sm font-medium text-white"
+          >
+            Browse the menu
+          </Link>
+        </div>
+      ) : (
+        <>
+          {Boolean(error) && (
+            <div className="px-4 pt-3">
+              <Alert tone="error">
+                {error instanceof ApiError && error.code === 'order_cap_exceeded'
+                  ? 'Orders this large need staff, please ask at the counter.'
+                  : error instanceof ApiError && error.code === 'pending_limit'
+                    ? 'You already have an order waiting for confirmation.'
+                    : error instanceof ApiError && error.code === 'item_unavailable'
+                      ? 'Some items sold out. Remove them to continue.'
+                      : error instanceof ApiError && error.code === 'option_unavailable'
+                        ? 'Some options sold out. Remove those items to continue.'
+                        : errorMessage(error)}
+              </Alert>
+              {hasSoldOut && (
+                <Button variant="secondary" className="mt-2" onClick={removeSoldOut}>
+                  Remove sold out items
+                </Button>
+              )}
+            </div>
+          )}
+
+          <ul className="divide-y divide-slate-100 px-4">
+            {lines.map((line) => {
+              const soldOut = lineHasSoldOut(line);
+              const item = findItem(data, line.itemId);
+              return (
+                <li
+                  key={line.key}
+                  className={`py-4 ${soldOut ? 'rounded-md bg-red-50 px-2' : ''}`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-medium text-slate-900">{line.itemName}</p>
+                      <p className="text-sm text-slate-500">
+                        {line.sizeName}
+                        {line.optionNames.length > 0 && ` · ${line.optionNames.join(', ')}`}
+                      </p>
+                      {line.note && <p className="mt-1 text-xs text-slate-500">{line.note}</p>}
+                      {soldOut && <p className="mt-1 text-xs text-red-700">Sold out</p>}
+                    </div>
+                    <p className="shrink-0 text-sm font-medium text-slate-900">
+                      {formatMoney(line.unitPriceMinor * line.quantity, data.currency)}
+                    </p>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        aria-label={`Fewer ${line.itemName}`}
+                        className="h-8 w-8 rounded-full border border-slate-300"
+                        disabled={line.quantity <= 1}
+                        onClick={() => setQuantity(line.key, Math.max(1, line.quantity - 1))}
+                      >
+                        −
+                      </button>
+                      <span className="w-5 text-center text-sm">{line.quantity}</span>
+                      <button
+                        type="button"
+                        aria-label={`More ${line.itemName}`}
+                        className="h-8 w-8 rounded-full border border-slate-300"
+                        disabled={line.quantity >= 20}
+                        onClick={() => setQuantity(line.key, Math.min(20, line.quantity + 1))}
+                      >
+                        +
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      className="text-sm text-slate-600 underline"
+                      disabled={!item}
+                      onClick={() => item && setEditLine(line)}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="text-sm text-red-700 underline"
+                      onClick={() => removeLine(line.key)}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+
+          <div className="border-t border-slate-200 px-4 pt-4">
+            <label className="text-sm font-semibold text-slate-900" htmlFor="order-note">
+              Order note
+            </label>
+            <textarea
+              id="order-note"
+              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+              maxLength={300}
+              rows={2}
+              placeholder="Anything the staff should know?"
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+            />
+
+            <fieldset className="mt-4">
+              <legend className="text-sm font-semibold text-slate-900">Payment</legend>
+              <div className="mt-2 space-y-1">
+                {[
+                  { value: 'table' as const, label: 'Pay at table' },
+                  { value: 'counter' as const, label: 'Pay at counter' },
+                ].map((choice) => (
+                  <label
+                    key={choice.value}
+                    className="flex cursor-pointer items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm"
+                  >
+                    <input
+                      type="radio"
+                      name="payment-pref"
+                      value={choice.value}
+                      checked={paymentPref === choice.value}
+                      onChange={() => setPaymentPref(choice.value)}
+                    />
+                    {choice.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <div className="mt-5 flex items-center justify-between border-t border-slate-200 pt-4">
+              <span className="text-sm text-slate-600">Total</span>
+              <span className="text-lg font-semibold text-slate-900">
+                {formatMoney(totalMinor, data.currency)}
+              </span>
+            </div>
+
+            <Button
+              className="mt-3 w-full py-3"
+              disabled={
+                sending || !online || !paymentPref || !data.ordering.open || hasSoldOut
+              }
+              onClick={() => void submit()}
+            >
+              {sending ? 'Sending order…' : 'Send order to staff'}
+            </Button>
+            {!paymentPref && (
+              <p className="mt-2 text-center text-xs text-slate-500">Choose how you will pay.</p>
+            )}
+          </div>
+        </>
+      )}
+
+      <PrivacyFooter showPoweredBy={session.brand.showPoweredBy} />
+
+      {editLine &&
+        (() => {
+          const item = findItem(data, editLine.itemId);
+          return item ? (
+            <ItemSheet
+              key={editLine.key}
+              item={item}
+              editLine={editLine}
+              orderingOpen={data.ordering.open}
+              currency={data.currency}
+              onClose={() => setEditLine(null)}
+            />
+          ) : null;
+        })()}
+    </main>
+  );
+}

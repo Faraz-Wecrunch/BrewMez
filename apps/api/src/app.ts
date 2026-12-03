@@ -12,6 +12,7 @@ import { authenticate } from './middleware/auth.js';
 import { authRouter } from './modules/auth/routes.js';
 import { customerRouter } from './modules/customer/routes.js';
 import { adminMenuRouter, availabilityRouter } from './modules/menu/routes.js';
+import { customerOrdersRouter } from './modules/orders/routes.js';
 import { adminSettingsRouter } from './modules/settings/routes.js';
 import { adminStaffRouter } from './modules/staff/routes.js';
 import { adminTablesRouter } from './modules/tables/routes.js';
@@ -47,6 +48,7 @@ app.get('/healthz', async (req, res) => {
 app.use('/api/s/auth', authRouter);
 // Customer routes authenticate per route: /session is the only one without the ds cookie.
 app.use('/api/c', customerRouter);
+app.use('/api/c', customerOrdersRouter);
 // Staff and admin routes get the tenant context from the session cookie, never from the body.
 app.use('/api/a', authenticate);
 app.use('/api/a', adminMenuRouter);

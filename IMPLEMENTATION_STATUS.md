@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-03 · Current chunk: 5 complete · Next: 6 (order placement)
+Last updated: 2026-12-03 · Current chunk: 6 complete · Next: 7 (floor and approval with realtime)
 
 ## Done
 
@@ -190,13 +190,52 @@ Last updated: 2026-12-03 · Current chunk: 5 complete · Next: 6 (order placemen
   cross-tenant harness now also proves each device session only sees its own brand's menu.
 - No migration was needed.
 
-## Next: chunk 6 (order placement)
+### Chunk 6 — order placement
 
-`POST /c/orders` with the full 7.2 pipeline, `Idempotency-Key`, the expiry job, and screens C4 (cart
-and checkout) and C5 (pending, rejected, expired states). Load 7.2, 7.3, 7.7, 8.1. The cart store,
-the item sheet and the sticky bar already exist, so C4 adds the cart route, payment choice and
-submit; the order JSON shape is already sketched in 8.1. The 60 requests per minute and 5 orders
-per hour device limiters from 7.7 belong here too; the session-create limiter is already in place.
+- `POST /api/c/orders` runs the 7.2 pipeline in order with the 16.3 ordering-open check first:
+  ordering open, device not blocked, idempotency lookup (returns the existing order for the same
+  device session and key before body validation), body validation, one pending order per device,
+  5 orders per hour per device session, item/size/option load and active checks, branch
+  availability, option min/max and duplicate rules, server price calculation (tax is 0 at order time,
+  total equals subtotal, per decision 1), order cap, then a single transaction that allocates the
+  per-business-date `short_code`, inserts the order, lines and option snapshots. After commit it
+  writes `order.placed` to the audit log.
+- Idempotency: `orders(device_session_id, idempotency_key)` is reused by the pipeline and the route
+  requires the `Idempotency-Key` header. The web cart keeps one key per send attempt and only
+  regenerates it after a successful response.
+- Order reads: `GET /api/c/orders` returns this device's orders from the last 24 hours, newest
+  first; `GET /api/c/orders/:id` returns one own order; `POST /api/c/orders/:id/cancel` cancels a
+  pending order and writes an audit row. A device cannot read or cancel another device's order.
+- Expiry job: every 30 seconds, pending orders past `expires_at` become `expired`, get an audit row
+  and are logged. Publishing `order.updated` to SSE waits for chunk 7.
+- Device limits: `authenticateDevice` enforces 60 requests/minute per device session in memory and
+  the order service enforces 5 orders/hour per device session in memory; both have `shortcut:`
+  comments and the order limit returns `Retry-After`.
+- C4 `/cart`: line list, quantity stepper, remove/edit (reopens C3 with the line), order note,
+  required payment choice, total and `Send order`. It handles `session_expired`, `ordering_closed`,
+  `pending_limit`, `order_cap_exceeded`, `item_unavailable` and `option_unavailable`; sold-out lines
+  are marked and can be removed in one action. Success clears the cart and navigates to C5.
+- C5 `/orders` and `/orders/:id`: 24-hour order list, detail with pending countdown and cancel,
+  expired/rejected/cancelled reorder back into the cart (skipping unavailable items/options or
+  broken option rules), accepted station progress from tickets, completed total, and pull-to-refresh.
+  Live SSE updates wait for chunk 7.
+- Shared/OpenAPI: added `ordering_closed`, order request/response schemas, order routes and the
+  `Idempotency-Key` header to the contract; `openapi.json` regenerated and checked in sync.
+- Tests: 117 API (up from 105) and 27 shared. `orders.test.ts` covers the 7.2 happy path, snapshot
+  prices/names, idempotency, short codes, audit, pending limit, 5/hour with Retry-After, 60/min,
+  order cap, paused/outside-hours ordering, blocked device, inactive table/branch/brand, item/size/
+  option invalid and unavailable cases, inactive category/group, option min/max/duplicate rules and
+  missing required groups with no active options, reads scoped to the device, cancel, invalid
+  transitions and expiry.
+- No migration was needed; 005/007 already contain orders, short codes, business dates and counters.
+
+## Next: chunk 7 (floor and approval with realtime)
+
+Staff login screen, S2 pending zone, accept and reject transactions, ticket creation, the SSE hub
+for staff and devices, sound and wake lock. Done when parallel accepts create one table session and
+the customer screen updates live. Load 7.3, 7.4, 9, 10.2. Chunk 6 left `order.updated` publishing
+to this chunk: the expiry job already writes audit rows but only logs, and C5 currently refreshes
+on demand. Reuse the shared order schemas and the `ordering_closed` code already in the contract.
 
 The CI pipeline itself (install, typecheck, tests, audit, secret scan) is section 12, built with
 chunk 10; `npm test` and `npm run openapi:check` are already the commands it will call.
@@ -286,8 +325,8 @@ chunk 10; `npm test` and `npm run openapi:check` are already the commands it wil
     on. The cookie has no maxAge; the database expiries are the lifetime, as 7.1 describes.
 30. **Session creates are limited per branch and IP**, using `session_creates_per_ip_hour` from the
     branch. The counter is in memory and resets on restart (`shortcut:` comment); chunk 10 moves
-    rate limiting to a shared store. The 60 requests/minute and 5 orders/hour device limits are
-    chunk 6/10 work.
+    rate limiting to a shared store. The 60 requests/minute and 5 orders/hour device limits from
+    7.7 are now enforced in memory by chunk 6 and carry the same upgrade `shortcut:` comments.
 31. **The menu ETag is a sha256 of the payload**, ordering state included, sent with
     `Cache-Control: no-cache`. The web app stores the body and ETag per table qr token in
     localStorage and sends `If-None-Match`, so 304 reuses the cached menu.
@@ -297,14 +336,25 @@ chunk 10; `npm test` and `npm run openapi:check` are already the commands it wil
     and unit-testable.
 33. **The device label for chunk 7's New device badge is derived from the user agent** (Phone,
     Tablet, Device) when the session is created. S6 will show it; no extra field is needed.
-34. **The sticky cart bar ships with `View cart` disabled** because C4 is chunk 6. The cart store,
-    totals and count are live, so chunk 6 only adds the route and checkout.
+34. **The sticky cart bar links to `/cart`** now that C4 exists. It is hidden when the cart is empty
+    and uses the same cart store and totals as C3.
 35. **The footer says "Powered by BrewMez"** until Pulse's wording and domain are confirmed (open
     question 3). The line is hidden when `show_powered_by` is false.
+36. **The ordering-open check is 7.2 step 1b, before blocked-device and idempotency handling**, as
+    16.3 adds it. A retry of an order that was already accepted is therefore still refused once the
+    branch pauses; there is no pending order to recover in that state.
+37. **SSE publishing from order placement and expiry is deferred to chunk 7**, where the hub is
+    built. Both paths still write their audit rows; C5 refreshes on demand until then.
+38. **`short_code` and `business_date` are assigned inside the order insert transaction** using the
+    `branch_order_counters` row, so a rollback never burns a code and concurrent inserts serialize
+    on the counter. The business date uses the branch timezone and the configured cutoff hour.
+39. **C5 reorder reads the live menu**, copies only lines whose item, size and options are still
+    active/available with valid option rules, and reports skipped lines. It never trusts the
+    snapshots alone for a new order.
 
 ## Open questions
 
-1. **Tax assumptions to confirm with Pulse's accountant** (16.11/16.12; not blocking chunks 2–5):
+1. **Tax assumptions to confirm with Pulse's accountant** (16.11/16.12; not blocking chunks 2–6):
    wallet takes the card rate (800 bps), other takes 1600 bps, menu prices really exclude tax, and
    platform totals must match the till. The 16.12 model is implemented as written.
 2. **Staff role split** for the 5 accounts (still to be confirmed with Pulse). The chunk 3 seed

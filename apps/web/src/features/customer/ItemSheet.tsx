@@ -2,6 +2,7 @@ import type { CustomerItem, CustomerOptionGroup } from '@brewmez/shared';
 import { formatMoney } from '@brewmez/shared';
 import { useMemo, useState } from 'react';
 import { Button } from '../../components/ui';
+import type { CartLine } from './store';
 import { useCart } from './store';
 
 function ruleLabel(group: CustomerOptionGroup): string {
@@ -20,20 +21,34 @@ export function ItemSheet({
   item,
   orderingOpen,
   currency,
+  editLine,
   onClose,
 }: {
   item: CustomerItem;
   orderingOpen: boolean;
   currency: string;
+  editLine?: CartLine;
   onClose: () => void;
 }) {
   const addLine = useCart((state) => state.add);
-  const [sizeId, setSizeId] = useState(
-    () => item.sizes.find((size) => size.isDefault)?.id ?? item.sizes[0]?.id ?? '',
-  );
-  const [chosen, setChosen] = useState<Record<string, string[]>>({});
-  const [note, setNote] = useState('');
-  const [quantity, setQuantity] = useState(1);
+  const updateLine = useCart((state) => state.update);
+  const [sizeId, setSizeId] = useState(() => {
+    if (editLine && item.sizes.some((size) => size.id === editLine.sizeId)) {
+      return editLine.sizeId;
+    }
+    return item.sizes.find((size) => size.isDefault)?.id ?? item.sizes[0]?.id ?? '';
+  });
+  const [chosen, setChosen] = useState<Record<string, string[]>>(() => {
+    const selected = new Set(editLine?.optionIds ?? []);
+    const initial: Record<string, string[]> = {};
+    for (const group of item.optionGroups) {
+      const ids = group.options.filter((option) => selected.has(option.id)).map((o) => o.id);
+      if (ids.length > 0) initial[group.id] = ids;
+    }
+    return initial;
+  });
+  const [note, setNote] = useState(editLine?.note ?? '');
+  const [quantity, setQuantity] = useState(editLine?.quantity ?? 1);
 
   const size = item.sizes.find((entry) => entry.id === sizeId) ?? item.sizes[0];
   const chosenOptions = useMemo(
@@ -223,7 +238,7 @@ export function ItemSheet({
           disabled={!canAdd}
           onClick={() => {
             if (!size) return;
-            addLine({
+            const line = {
               itemId: item.id,
               sizeId: size.id,
               quantity,
@@ -233,11 +248,15 @@ export function ItemSheet({
               sizeName: size.name,
               optionNames: chosenOptions.map((entry) => entry.option.name),
               unitPriceMinor,
-            });
+            };
+            if (editLine) updateLine(editLine.key, line);
+            else addLine(line);
             onClose();
           }}
         >
-          {item.available ? `Add to cart, ${formatMoney(totalMinor, currency)}` : 'Sold out'}
+          {item.available
+            ? `${editLine ? 'Update cart' : 'Add to cart'}, ${formatMoney(totalMinor, currency)}`
+            : 'Sold out'}
         </Button>
       </div>
     </div>

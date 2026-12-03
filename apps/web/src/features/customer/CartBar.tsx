@@ -1,11 +1,9 @@
 import { formatMoney } from '@brewmez/shared';
+import { Link } from 'react-router-dom';
 import type { CartLine } from './store';
 import { cartCount, cartTotal } from './store';
 
-/**
- * Section 10.1: sticky bottom bar with the cart total. The View cart action lands with C4 in
- * chunk 6, so the button stays disabled until then.
- */
+/** Section 10.1: sticky bottom bar with the cart total and the C4 entry point. */
 export function CartBar({ lines, currency }: { lines: CartLine[]; currency: string }) {
   if (lines.length === 0) return null;
   return (
@@ -19,14 +17,12 @@ export function CartBar({ lines, currency }: { lines: CartLine[]; currency: stri
             {formatMoney(cartTotal(lines), currency)}
           </p>
         </div>
-        <button
-          type="button"
-          disabled
-          title="Cart and checkout arrive with chunk 6"
-          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white opacity-50"
+        <Link
+          to="/cart"
+          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white"
         >
           View cart
-        </button>
+        </Link>
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 import type { RequestHandler } from 'express';
+import { takeDeviceRequest } from '../modules/customer/device-limit.js';
 import type { DeviceSessionRow } from '../modules/customer/repository.js';
 import { findSessionByTokenHash, touchDeviceSession } from '../modules/customer/repository.js';
 import { DEVICE_COOKIE, hashDeviceToken } from '../modules/customer/session.js';
@@ -19,7 +20,7 @@ declare global {
  * Section 7.1: every /api/c call except session loads the device from the ds cookie.
  * Idle expiry slides towards the hard expiry, written at most once a minute.
  */
-export const authenticateDevice: RequestHandler = async (req, _res, next) => {
+export const authenticateDevice: RequestHandler = async (req, res, next) => {
   try {
     const token: unknown = req.cookies?.[DEVICE_COOKIE];
     if (typeof token !== 'string' || token.length === 0) {
@@ -34,6 +35,12 @@ export const authenticateDevice: RequestHandler = async (req, _res, next) => {
       record.hardExpiresAt.getTime() <= now
     ) {
       throw new ApiError('session_expired', SESSION_EXPIRED_MESSAGE);
+    }
+
+    const limit = takeDeviceRequest(record.sessionId, now);
+    if (!limit.allowed) {
+      res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+      throw new ApiError('rate_limited', 'Too many requests, please wait a moment');
     }
 
     if (now - record.lastSeenAt.getTime() >= 60_000) {

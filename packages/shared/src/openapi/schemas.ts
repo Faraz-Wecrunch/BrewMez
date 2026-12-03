@@ -1,5 +1,13 @@
 import { z } from 'zod';
-import { ERROR_CODES, PAYMENT_METHODS, STAFF_ROLES, STATIONS } from '../constants.js';
+import {
+  ERROR_CODES,
+  ORDER_STATUSES,
+  PAYMENT_METHODS,
+  PAYMENT_PREFS,
+  STAFF_ROLES,
+  STATIONS,
+  TICKET_STATUSES,
+} from '../constants.js';
 
 export const healthResponseSchema = z.object({
   data: z.object({ status: z.literal('ok') }),
@@ -328,6 +336,80 @@ export type CustomerMenu = z.infer<typeof customerMenuSchema>;
 export type CustomerItem = z.infer<typeof customerItemSchema>;
 export type CustomerCategory = z.infer<typeof customerCategorySchema>;
 export type CustomerOptionGroup = z.infer<typeof customerOptionGroupSchema>;
+
+// ---------------------------------------------------------------------------
+// Orders (section 8.1, 7.2 and 16.7). Money is always integer minor units.
+// ---------------------------------------------------------------------------
+
+export const placeOrderLineRequestSchema = z
+  .object({
+    itemId: z.uuid(),
+    sizeId: z.uuid(),
+    quantity: z.number().int().min(1).max(20),
+    optionIds: z.array(z.uuid()).max(50),
+    note: z.string().trim().max(200).optional(),
+  })
+  .strict();
+
+export const placeOrderRequestSchema = z
+  .object({
+    items: z.array(placeOrderLineRequestSchema).min(1).max(30),
+    note: z.string().trim().max(300).optional(),
+    paymentPref: z.enum(PAYMENT_PREFS),
+  })
+  .strict();
+
+export const orderItemOptionSchema = z.object({
+  name: z.string(),
+  priceDeltaMinor: minorUnitsSchema,
+});
+
+export const orderItemSchema = z.object({
+  id: z.uuid(),
+  itemId: z.uuid(),
+  sizeId: z.uuid(),
+  optionIds: z.array(z.uuid()),
+  itemName: z.string(),
+  sizeName: z.string(),
+  quantity: z.number().int(),
+  unitPriceMinor: minorUnitsSchema,
+  lineTotalMinor: minorUnitsSchema,
+  voided: z.boolean(),
+  note: z.string().nullable(),
+  options: z.array(orderItemOptionSchema),
+});
+
+export const orderTicketSchema = z.object({
+  id: z.uuid(),
+  station: z.enum(STATIONS),
+  status: z.enum(TICKET_STATUSES),
+});
+
+export const orderSchema = z.object({
+  id: z.uuid(),
+  shortCode: z.string(),
+  status: z.enum(ORDER_STATUSES),
+  paymentPref: z.enum(PAYMENT_PREFS),
+  subtotalMinor: minorUnitsSchema,
+  discountMinor: minorUnitsSchema,
+  taxMinor: minorUnitsSchema,
+  totalMinor: minorUnitsSchema,
+  note: z.string().nullable(),
+  createdAt: z.string(),
+  expiresAt: z.string(),
+  rejectReason: z.string().nullable(),
+  items: z.array(orderItemSchema),
+  tickets: z.array(orderTicketSchema),
+});
+
+export const orderResponseSchema = z.object({ data: orderSchema });
+export const ordersResponseSchema = z.object({ data: z.array(orderSchema) });
+
+export type PlaceOrderRequest = z.infer<typeof placeOrderRequestSchema>;
+export type PlaceOrderLineRequest = z.infer<typeof placeOrderLineRequestSchema>;
+export type Order = z.infer<typeof orderSchema>;
+export type OrderItem = z.infer<typeof orderItemSchema>;
+export type OrderTicket = z.infer<typeof orderTicketSchema>;
 
 // ---------------------------------------------------------------------------
 // Tables and QR codes (section 8.3, screen A5)

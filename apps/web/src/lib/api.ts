@@ -16,8 +16,13 @@ export class ApiError extends Error {
   }
 }
 
-async function requestData<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = {};
+async function requestData<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  extraHeaders: Record<string, string> = {},
+): Promise<T> {
+  const headers: Record<string, string> = { ...extraHeaders };
   if (body !== undefined) headers['content-type'] = 'application/json';
   // Section 11.4: every write needs this header, and the browser adds the Origin.
   if (method !== 'GET') headers['x-requested-by'] = 'web';
@@ -46,7 +51,8 @@ async function requestData<T>(method: string, path: string, body?: unknown): Pro
 
 export const api = {
   get: <T>(path: string) => requestData<T>('GET', path),
-  post: <T>(path: string, body?: unknown) => requestData<T>('POST', path, body),
+  post: <T>(path: string, body?: unknown, headers?: Record<string, string>) =>
+    requestData<T>('POST', path, body, headers),
   patch: <T>(path: string, body: unknown) => requestData<T>('PATCH', path, body),
 };
 

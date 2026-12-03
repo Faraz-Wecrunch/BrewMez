@@ -2,10 +2,13 @@ import { app } from './app.js';
 import { config } from './config.js';
 import { pool } from './db/pool.js';
 import { logger } from './logger.js';
+import { startOrderExpiryJob } from './modules/orders/expiry.js';
 
 const server = app.listen(config.port, () => {
   logger.info({ port: config.port, env: config.nodeEnv }, 'api listening');
 });
+
+const stopOrderExpiry = startOrderExpiryJob();
 
 let shuttingDown = false;
 
@@ -14,6 +17,7 @@ function shutdown(signal: string): void {
   shuttingDown = true;
   logger.info({ signal }, 'shutting down');
 
+  stopOrderExpiry();
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();
 

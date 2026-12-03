@@ -20,6 +20,7 @@ interface CartState {
   setTable: (token: string) => void;
   add: (line: Omit<CartLine, 'key'>) => void;
   setQuantity: (key: string, quantity: number) => void;
+  update: (key: string, line: Omit<CartLine, 'key'>) => void;
   remove: (key: string) => void;
   clear: () => void;
 }
@@ -41,6 +42,10 @@ export const useCart = create<CartState>()(
           lines: state.lines.map((line) =>
             line.key === key ? { ...line, quantity } : line,
           ),
+        })),
+      update: (key, line) =>
+        set((state) => ({
+          lines: state.lines.map((entry) => (entry.key === key ? { ...line, key } : entry)),
         })),
       remove: (key) =>
         set((state) => ({ lines: state.lines.filter((line) => line.key !== key) })),

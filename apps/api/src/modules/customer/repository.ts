@@ -18,6 +18,9 @@ export interface TableRow {
   deviceIdleExpiryMin: number;
   deviceHardExpiryMin: number;
   sessionCreatesPerIpHour: number;
+  pendingOrderTtlMin: number;
+  maxOrderTotalMinor: string;
+  businessDayCutoffHour: number;
   openingHours: OpeningHours | null;
 }
 
@@ -37,6 +40,9 @@ const TABLE_FIELDS = `
   coalesce(bs.device_idle_expiry_min, 60) as "deviceIdleExpiryMin",
   coalesce(bs.device_hard_expiry_min, 240) as "deviceHardExpiryMin",
   coalesce(bs.session_creates_per_ip_hour, 120) as "sessionCreatesPerIpHour",
+  coalesce(bs.pending_order_ttl_min, 10) as "pendingOrderTtlMin",
+  coalesce(bs.max_order_total_minor, 1000000) as "maxOrderTotalMinor",
+  coalesce(bs.business_day_cutoff_hour, 4) as "businessDayCutoffHour",
   bs.opening_hours as "openingHours"`;
 
 const ACTIVE_JOINS = `
@@ -94,7 +100,7 @@ export async function findSessionByTokenHash(
        s.idle_expires_at as "idleExpiresAt", s.hard_expires_at as "hardExpiresAt",
        s.last_seen_at as "lastSeenAt"
      from device_sessions s
-     join dining_tables t on t.id = s.table_id
+     join dining_tables t on t.id = s.table_id and t.active
      join branches br on br.id = s.branch_id and br.active
      join brands b on b.id = s.brand_id and b.active
      left join branch_settings bs on bs.branch_id = br.id

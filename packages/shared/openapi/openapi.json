@@ -61,6 +61,7 @@
                   "bill_not_available",
                   "table_not_found",
                   "not_found",
+                  "ordering_closed",
                   "item_unavailable",
                   "option_unavailable",
                   "order_not_pending",
@@ -2067,6 +2068,688 @@
               "ordering",
               "categories"
             ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "PlaceOrderRequest": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "itemId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "sizeId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 20
+                },
+                "optionIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "maxItems": 50
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "itemId",
+                "sizeId",
+                "quantity",
+                "optionIds"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 30
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "paymentPref": {
+            "type": "string",
+            "enum": [
+              "table",
+              "counter"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "paymentPref"
+        ],
+        "additionalProperties": false
+      },
+      "Order": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "shortCode": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "accepted",
+              "rejected",
+              "cancelled",
+              "expired",
+              "completed"
+            ]
+          },
+          "paymentPref": {
+            "type": "string",
+            "enum": [
+              "table",
+              "counter"
+            ]
+          },
+          "subtotalMinor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "discountMinor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "taxMinor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "totalMinor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "rejectReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "itemId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "sizeId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "optionIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "itemName": {
+                  "type": "string"
+                },
+                "sizeName": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "integer"
+                },
+                "unitPriceMinor": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "lineTotalMinor": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "voided": {
+                  "type": "boolean"
+                },
+                "note": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "priceDeltaMinor": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "priceDeltaMinor"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "itemId",
+                "sizeId",
+                "optionIds",
+                "itemName",
+                "sizeName",
+                "quantity",
+                "unitPriceMinor",
+                "lineTotalMinor",
+                "voided",
+                "note",
+                "options"
+              ]
+            }
+          },
+          "tickets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "station": {
+                  "type": "string",
+                  "enum": [
+                    "bar",
+                    "kitchen"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "new",
+                    "preparing",
+                    "ready",
+                    "served",
+                    "cancelled"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "station",
+                "status"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "shortCode",
+          "status",
+          "paymentPref",
+          "subtotalMinor",
+          "discountMinor",
+          "taxMinor",
+          "totalMinor",
+          "note",
+          "createdAt",
+          "expiresAt",
+          "rejectReason",
+          "items",
+          "tickets"
+        ]
+      },
+      "OrderResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "shortCode": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "accepted",
+                  "rejected",
+                  "cancelled",
+                  "expired",
+                  "completed"
+                ]
+              },
+              "paymentPref": {
+                "type": "string",
+                "enum": [
+                  "table",
+                  "counter"
+                ]
+              },
+              "subtotalMinor": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "discountMinor": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "taxMinor": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalMinor": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "note": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "expiresAt": {
+                "type": "string"
+              },
+              "rejectReason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "itemId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "sizeId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "optionIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "itemName": {
+                      "type": "string"
+                    },
+                    "sizeName": {
+                      "type": "string"
+                    },
+                    "quantity": {
+                      "type": "integer"
+                    },
+                    "unitPriceMinor": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "lineTotalMinor": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "voided": {
+                      "type": "boolean"
+                    },
+                    "note": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "options": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "priceDeltaMinor": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "priceDeltaMinor"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "itemId",
+                    "sizeId",
+                    "optionIds",
+                    "itemName",
+                    "sizeName",
+                    "quantity",
+                    "unitPriceMinor",
+                    "lineTotalMinor",
+                    "voided",
+                    "note",
+                    "options"
+                  ]
+                }
+              },
+              "tickets": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "station": {
+                      "type": "string",
+                      "enum": [
+                        "bar",
+                        "kitchen"
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "new",
+                        "preparing",
+                        "ready",
+                        "served",
+                        "cancelled"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "station",
+                    "status"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "id",
+              "shortCode",
+              "status",
+              "paymentPref",
+              "subtotalMinor",
+              "discountMinor",
+              "taxMinor",
+              "totalMinor",
+              "note",
+              "createdAt",
+              "expiresAt",
+              "rejectReason",
+              "items",
+              "tickets"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "OrdersResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "shortCode": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "accepted",
+                    "rejected",
+                    "cancelled",
+                    "expired",
+                    "completed"
+                  ]
+                },
+                "paymentPref": {
+                  "type": "string",
+                  "enum": [
+                    "table",
+                    "counter"
+                  ]
+                },
+                "subtotalMinor": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "discountMinor": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "taxMinor": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "totalMinor": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "note": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "expiresAt": {
+                  "type": "string"
+                },
+                "rejectReason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "itemId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "sizeId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "optionIds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "itemName": {
+                        "type": "string"
+                      },
+                      "sizeName": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      },
+                      "unitPriceMinor": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "lineTotalMinor": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "voided": {
+                        "type": "boolean"
+                      },
+                      "note": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "options": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "priceDeltaMinor": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "priceDeltaMinor"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "itemId",
+                      "sizeId",
+                      "optionIds",
+                      "itemName",
+                      "sizeName",
+                      "quantity",
+                      "unitPriceMinor",
+                      "lineTotalMinor",
+                      "voided",
+                      "note",
+                      "options"
+                    ]
+                  }
+                },
+                "tickets": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "station": {
+                        "type": "string",
+                        "enum": [
+                          "bar",
+                          "kitchen"
+                        ]
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "new",
+                          "preparing",
+                          "ready",
+                          "served",
+                          "cancelled"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "station",
+                      "status"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "shortCode",
+                "status",
+                "paymentPref",
+                "subtotalMinor",
+                "discountMinor",
+                "taxMinor",
+                "totalMinor",
+                "note",
+                "createdAt",
+                "expiresAt",
+                "rejectReason",
+                "items",
+                "tickets"
+              ]
+            }
           }
         },
         "required": [
@@ -5860,6 +6543,495 @@
                   "error": {
                     "code": "session_expired",
                     "message": "This table session ended, please scan the QR code on your table again"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/c/orders": {
+      "post": {
+        "tags": [
+          "customer orders"
+        ],
+        "summary": "Place an order",
+        "description": "Runs the section 7.2 pipeline: device and table checks, blocked device, idempotency, body validation, pending limit, server-side pricing and availability, then one transaction for the order, its lines and its short code. Reusing an Idempotency-Key returns the original order with 200. Prices exclude tax; tax is added at payment (16.12).",
+        "security": [
+          {
+            "deviceSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "required": true,
+            "name": "idempotency-key",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The Idempotency-Key was already used; the original order is returned.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "id": "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+                    "shortCode": "#42",
+                    "status": "pending",
+                    "paymentPref": "table",
+                    "subtotalMinor": 52000,
+                    "discountMinor": 0,
+                    "taxMinor": 0,
+                    "totalMinor": 52000,
+                    "note": null,
+                    "createdAt": "2026-12-03T07:12:00.000Z",
+                    "expiresAt": "2026-12-03T07:22:00.000Z",
+                    "rejectReason": null,
+                    "items": [
+                      {
+                        "id": "8a7b6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
+                        "itemId": "2d8f9a0e-3f4a-4b52-9c6d-7e8f9a0b1c2d",
+                        "sizeId": "1c7f8a9d-2e3f-4a41-8b5c-6d7e8f9a0b1c",
+                        "optionIds": [],
+                        "itemName": "Cappuccino",
+                        "sizeName": "Regular",
+                        "quantity": 1,
+                        "unitPriceMinor": 52000,
+                        "lineTotalMinor": 52000,
+                        "voided": false,
+                        "note": null,
+                        "options": []
+                      }
+                    ],
+                    "tickets": []
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OrderResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Order placed and waiting for staff.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "id": "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+                    "shortCode": "#42",
+                    "status": "pending",
+                    "paymentPref": "table",
+                    "subtotalMinor": 52000,
+                    "discountMinor": 0,
+                    "taxMinor": 0,
+                    "totalMinor": 52000,
+                    "note": null,
+                    "createdAt": "2026-12-03T07:12:00.000Z",
+                    "expiresAt": "2026-12-03T07:22:00.000Z",
+                    "rejectReason": null,
+                    "items": [
+                      {
+                        "id": "8a7b6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
+                        "itemId": "2d8f9a0e-3f4a-4b52-9c6d-7e8f9a0b1c2d",
+                        "sizeId": "1c7f8a9d-2e3f-4a41-8b5c-6d7e8f9a0b1c",
+                        "optionIds": [],
+                        "itemName": "Cappuccino",
+                        "sizeName": "Regular",
+                        "quantity": 1,
+                        "unitPriceMinor": 52000,
+                        "lineTotalMinor": 52000,
+                        "voided": false,
+                        "note": null,
+                        "options": []
+                      }
+                    ],
+                    "tickets": []
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OrderResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body failed validation, or Idempotency-Key is missing.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_failed",
+                    "message": "Invalid request"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No, expired or revoked device session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "session_expired",
+                    "message": "This table session ended, please scan the QR code on your table again"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This device is blocked in the branch.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "device_blocked",
+                    "message": "Ordering is not available on this device"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ordering is paused or outside opening hours, or an item or option is sold out.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "ordering_closed",
+                    "message": "Ordering is paused right now, please ask staff."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "An item, size or option is invalid, an option rule failed, or the total exceeds the cap.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "item_invalid",
+                    "message": "An item is no longer on the menu"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "A pending order exists for this device, or a rate limit was hit.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "pending_limit",
+                    "message": "You already have an order waiting for confirmation"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "customer orders"
+        ],
+        "summary": "This device’s orders from the last 24 hours",
+        "security": [
+          {
+            "deviceSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Orders newest first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "id": "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+                      "shortCode": "#42",
+                      "status": "pending",
+                      "paymentPref": "table",
+                      "subtotalMinor": 52000,
+                      "discountMinor": 0,
+                      "taxMinor": 0,
+                      "totalMinor": 52000,
+                      "note": null,
+                      "createdAt": "2026-12-03T07:12:00.000Z",
+                      "expiresAt": "2026-12-03T07:22:00.000Z",
+                      "rejectReason": null,
+                      "items": [
+                        {
+                          "id": "8a7b6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
+                          "itemId": "2d8f9a0e-3f4a-4b52-9c6d-7e8f9a0b1c2d",
+                          "sizeId": "1c7f8a9d-2e3f-4a41-8b5c-6d7e8f9a0b1c",
+                          "optionIds": [],
+                          "itemName": "Cappuccino",
+                          "sizeName": "Regular",
+                          "quantity": 1,
+                          "unitPriceMinor": 52000,
+                          "lineTotalMinor": 52000,
+                          "voided": false,
+                          "note": null,
+                          "options": []
+                        }
+                      ],
+                      "tickets": []
+                    }
+                  ]
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OrdersResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No, expired or revoked device session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "session_expired",
+                    "message": "This table session ended, please scan the QR code on your table again"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/c/orders/{id}": {
+      "get": {
+        "tags": [
+          "customer orders"
+        ],
+        "summary": "One order of this device with lines and ticket statuses",
+        "security": [
+          {
+            "deviceSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The order.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "id": "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+                    "shortCode": "#42",
+                    "status": "pending",
+                    "paymentPref": "table",
+                    "subtotalMinor": 52000,
+                    "discountMinor": 0,
+                    "taxMinor": 0,
+                    "totalMinor": 52000,
+                    "note": null,
+                    "createdAt": "2026-12-03T07:12:00.000Z",
+                    "expiresAt": "2026-12-03T07:22:00.000Z",
+                    "rejectReason": null,
+                    "items": [
+                      {
+                        "id": "8a7b6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
+                        "itemId": "2d8f9a0e-3f4a-4b52-9c6d-7e8f9a0b1c2d",
+                        "sizeId": "1c7f8a9d-2e3f-4a41-8b5c-6d7e8f9a0b1c",
+                        "optionIds": [],
+                        "itemName": "Cappuccino",
+                        "sizeName": "Regular",
+                        "quantity": 1,
+                        "unitPriceMinor": 52000,
+                        "lineTotalMinor": 52000,
+                        "voided": false,
+                        "note": null,
+                        "options": []
+                      }
+                    ],
+                    "tickets": []
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OrderResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No, expired or revoked device session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "session_expired",
+                    "message": "This table session ended, please scan the QR code on your table again"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such order for this device.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Order not found"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/c/orders/{id}/cancel": {
+      "post": {
+        "tags": [
+          "customer orders"
+        ],
+        "summary": "Cancel a pending order",
+        "security": [
+          {
+            "deviceSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Order cancelled.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "id": "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+                    "shortCode": "#42",
+                    "status": "cancelled",
+                    "paymentPref": "table",
+                    "subtotalMinor": 52000,
+                    "discountMinor": 0,
+                    "taxMinor": 0,
+                    "totalMinor": 52000,
+                    "note": null,
+                    "createdAt": "2026-12-03T07:12:00.000Z",
+                    "expiresAt": "2026-12-03T07:22:00.000Z",
+                    "rejectReason": null,
+                    "items": [
+                      {
+                        "id": "8a7b6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
+                        "itemId": "2d8f9a0e-3f4a-4b52-9c6d-7e8f9a0b1c2d",
+                        "sizeId": "1c7f8a9d-2e3f-4a41-8b5c-6d7e8f9a0b1c",
+                        "optionIds": [],
+                        "itemName": "Cappuccino",
+                        "sizeName": "Regular",
+                        "quantity": 1,
+                        "unitPriceMinor": 52000,
+                        "lineTotalMinor": 52000,
+                        "voided": false,
+                        "note": null,
+                        "options": []
+                      }
+                    ],
+                    "tickets": []
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OrderResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No, expired or revoked device session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "session_expired",
+                    "message": "This table session ended, please scan the QR code on your table again"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such order for this device.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Order not found"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The order is no longer pending.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "invalid_transition",
+                    "message": "This order can no longer be cancelled"
                   }
                 },
                 "schema": {

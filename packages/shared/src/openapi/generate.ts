@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
-import type { z } from 'zod';
+import { z } from 'zod';
 import {
   addItemSizeRequestSchema,
   authSessionResponseSchema,
@@ -40,10 +40,14 @@ import {
   okResponseSchema,
   openingHoursDaySchema,
   openingHoursSchema,
+  orderResponseSchema,
+  orderSchema,
+  ordersResponseSchema,
   orderingStateSchema,
   optionGroupResponseSchema,
   optionGroupsResponseSchema,
   optionGroupSchema,
+  placeOrderRequestSchema,
   reorderCategoriesRequestSchema,
   staffUserResponseSchema,
   staffUsersResponseSchema,
@@ -151,7 +155,12 @@ export function buildOpenApiDocument() {
     'DeviceSessionResponse',
     deviceSessionResponseSchema,
   );
-  const customerMenuResponse = registry.register('CustomerMenuResponse', customerMenuResponseSchema);  const tableResponse = registry.register('TableResponse', tableResponseSchema);
+  const customerMenuResponse = registry.register('CustomerMenuResponse', customerMenuResponseSchema);
+  const placeOrderRequest = registry.register('PlaceOrderRequest', placeOrderRequestSchema);
+  const order = registry.register('Order', orderSchema);
+  const orderResponse = registry.register('OrderResponse', orderResponseSchema);
+  const ordersResponse = registry.register('OrdersResponse', ordersResponseSchema);
+  const tableResponse = registry.register('TableResponse', tableResponseSchema);
   const createTableRequest = registry.register('CreateTableRequest', createTableRequestSchema);
   const updateTableRequest = registry.register('UpdateTableRequest', updateTableRequestSchema);
 
@@ -808,6 +817,129 @@ export function buildOpenApiDocument() {
       },
       304: { description: 'The menu has not changed; reuse the cached body.' },
       401: errorResponse('No, expired or revoked device session.', 'session_expired', 'This table session ended, please scan the QR code on your table again'),
+    },
+  });
+
+  // -------------------------------------------------------------------------
+  // Customer orders (section 8.1, 7.2, 7.3 and 16.7)
+  // -------------------------------------------------------------------------
+
+  const orderExample = {
+    id: '9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d',
+    shortCode: '#42',
+    status: 'pending',
+    paymentPref: 'table',
+    subtotalMinor: 52000,
+    discountMinor: 0,
+    taxMinor: 0,
+    totalMinor: 52000,
+    note: null,
+    createdAt: '2026-12-03T07:12:00.000Z',
+    expiresAt: '2026-12-03T07:22:00.000Z',
+    rejectReason: null,
+    items: [
+      {
+        id: '8a7b6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d',
+        itemId: itemExample.id,
+        sizeId: sizeExample.id,
+        optionIds: [],
+        itemName: 'Cappuccino',
+        sizeName: 'Regular',
+        quantity: 1,
+        unitPriceMinor: 52000,
+        lineTotalMinor: 52000,
+        voided: false,
+        note: null,
+        options: [],
+      },
+    ],
+    tickets: [],
+  };
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/c/orders',
+    tags: ['customer orders'],
+    summary: 'Place an order',
+    description:
+      'Runs the section 7.2 pipeline: device and table checks, blocked device, idempotency, body ' +
+      'validation, pending limit, server-side pricing and availability, then one transaction for ' +
+      'the order, its lines and its short code. Reusing an Idempotency-Key returns the original ' +
+      'order with 200. Prices exclude tax; tax is added at payment (16.12).',
+    security: [{ deviceSession: [] }],
+    request: {
+      headers: z.object({ 'idempotency-key': z.string().min(1).max(200) }),
+      body: { content: { 'application/json': { schema: placeOrderRequest } } },
+    },
+    responses: {
+      201: { description: 'Order placed and waiting for staff.', ...json(orderResponse, { data: orderExample }) },
+      200: {
+        description: 'The Idempotency-Key was already used; the original order is returned.',
+        ...json(orderResponse, { data: orderExample }),
+      },
+      400: errorResponse('Body failed validation, or Idempotency-Key is missing.', 'validation_failed', 'Invalid request'),
+      401: errorResponse('No, expired or revoked device session.', 'session_expired', 'This table session ended, please scan the QR code on your table again'),
+      403: errorResponse('This device is blocked in the branch.', 'device_blocked', 'Ordering is not available on this device'),
+      409: errorResponse(
+        'Ordering is paused or outside opening hours, or an item or option is sold out.',
+        'ordering_closed',
+        'Ordering is paused right now, please ask staff.',
+      ),
+      422: errorResponse(
+        'An item, size or option is invalid, an option rule failed, or the total exceeds the cap.',
+        'item_invalid',
+        'An item is no longer on the menu',
+      ),
+      429: errorResponse(
+        'A pending order exists for this device, or a rate limit was hit.',
+        'pending_limit',
+        'You already have an order waiting for confirmation',
+      ),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/c/orders',
+    tags: ['customer orders'],
+    summary: 'This device’s orders from the last 24 hours',
+    security: [{ deviceSession: [] }],
+    responses: {
+      200: {
+        description: 'Orders newest first.',
+        ...json(ordersResponse, { data: [orderExample] }),
+      },
+      401: errorResponse('No, expired or revoked device session.', 'session_expired', 'This table session ended, please scan the QR code on your table again'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/c/orders/{id}',
+    tags: ['customer orders'],
+    summary: 'One order of this device with lines and ticket statuses',
+    security: [{ deviceSession: [] }],
+    responses: {
+      200: { description: 'The order.', ...json(orderResponse, { data: orderExample }) },
+      401: errorResponse('No, expired or revoked device session.', 'session_expired', 'This table session ended, please scan the QR code on your table again'),
+      404: errorResponse('No such order for this device.', 'not_found', 'Order not found'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/c/orders/{id}/cancel',
+    tags: ['customer orders'],
+    summary: 'Cancel a pending order',
+    security: [{ deviceSession: [] }],
+    responses: {
+      200: {
+        description: 'Order cancelled.',
+        ...json(orderResponse, { data: { ...orderExample, status: 'cancelled' } }),
+      },
+      401: errorResponse('No, expired or revoked device session.', 'session_expired', 'This table session ended, please scan the QR code on your table again'),
+      404: errorResponse('No such order for this device.', 'not_found', 'Order not found'),
+      409: errorResponse('The order is no longer pending.', 'invalid_transition', 'This order can no longer be cancelled'),
     },
   });
 

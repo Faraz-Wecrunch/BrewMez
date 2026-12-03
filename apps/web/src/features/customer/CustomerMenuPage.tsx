@@ -2,30 +2,16 @@ import type { CustomerItem, CustomerMenu } from '@brewmez/shared';
 import { formatMoney } from '@brewmez/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { EmptyState, ErrorState, Loading } from '../../components/ui';
 import { ApiError } from '../../lib/api';
 import { fetchMenu } from '../../lib/customer-api';
+import { useOnline } from '../../lib/online';
 import { loadSession } from '../../lib/table';
 import { CartBar } from './CartBar';
 import { ItemSheet } from './ItemSheet';
 import { PrivacyFooter, ScanScreen } from './ScanScreen';
 import { useCart } from './store';
-
-function useOnline() {
-  const [online, setOnline] = useState(navigator.onLine);
-  useEffect(() => {
-    const up = () => setOnline(true);
-    const down = () => setOnline(false);
-    window.addEventListener('online', up);
-    window.addEventListener('offline', down);
-    return () => {
-      window.removeEventListener('online', up);
-      window.removeEventListener('offline', down);
-    };
-  }, []);
-  return online;
-}
 
 function priceLabel(item: CustomerItem, currency: string): string {
   const cheapest = Math.min(...item.sizes.map((size) => size.priceMinor));
@@ -100,21 +86,26 @@ export function CustomerMenuPage() {
       )}
 
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur">
-        <div className="flex items-center gap-2">
-          {session.brand.logoUrl && (
-            <img src={session.brand.logoUrl} alt="" className="h-9 w-9 rounded-lg object-cover" />
-          )}
-          <div className="min-w-0">
-            <p
-              className="truncate text-sm font-semibold"
-              style={{ color: session.brand.primaryColor }}
-            >
-              {session.brand.name}
-            </p>
-            <p className="truncate text-xs text-slate-500">
-              Table {session.tableLabel} · {session.branchName}
-            </p>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            {session.brand.logoUrl && (
+              <img src={session.brand.logoUrl} alt="" className="h-9 w-9 rounded-lg object-cover" />
+            )}
+            <div className="min-w-0">
+              <p
+                className="truncate text-sm font-semibold"
+                style={{ color: session.brand.primaryColor }}
+              >
+                {session.brand.name}
+              </p>
+              <p className="truncate text-xs text-slate-500">
+                Table {session.tableLabel} · {session.branchName}
+              </p>
+            </div>
           </div>
+          <Link to="/orders" className="shrink-0 text-xs text-slate-600 underline">
+            Orders
+          </Link>
         </div>
         <input
           type="search"

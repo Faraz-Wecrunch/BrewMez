@@ -7,8 +7,10 @@ import { OptionGroupsPage } from './features/admin/option-groups/OptionGroupsPag
 import { SettingsPage } from './features/admin/settings/SettingsPage';
 import { StaffPage } from './features/admin/staff/StaffPage';
 import { TablesPage } from './features/admin/tables/TablesPage';
+import { CartPage } from './features/customer/CartPage';
 import { CustomerMenuPage } from './features/customer/CustomerMenuPage';
 import { EntryPage } from './features/customer/EntryPage';
+import { OrderDetailPage, OrdersPage } from './features/customer/OrdersPage';
 import { ScanScreen } from './features/customer/ScanScreen';
 
 export function App() {
@@ -26,6 +28,9 @@ export function App() {
       />
       <Route path="/t/:qrToken" element={<EntryPage />} />
       <Route path="/menu" element={<CustomerMenuPage />} />
+      <Route path="/cart" element={<CartPage />} />
+      <Route path="/orders" element={<OrdersPage />} />
+      <Route path="/orders/:id" element={<OrderDetailPage />} />
 
       {/* Admin area */}
       <Route path="/admin/login" element={<LoginPage />} />
