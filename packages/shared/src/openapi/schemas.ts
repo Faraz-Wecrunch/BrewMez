@@ -63,6 +63,11 @@ export type AuthSession = z.infer<typeof authSessionSchema>;
 
 const nameSchema = z.string().trim().min(1).max(100);
 const minorUnitsSchema = z.number().int().min(0);
+const paymentMethodSchema = z.enum(PAYMENT_METHODS);
+
+export const taxRuleSchema = z
+  .object({ paymentMethod: paymentMethodSchema, rateBps: z.number().int().min(0).max(10000) })
+  .strict();
 
 export const stationSchema = z.enum(STATIONS);
 
@@ -280,6 +285,8 @@ export const deviceSessionSchema = z.object({
   tableLabel: z.string(),
   currency: z.string(),
   ordering: orderingStateSchema,
+  /** 16.12: the cart shows the tax note from these rules. */
+  taxRules: z.array(taxRuleSchema),
 });
 
 export const deviceSessionResponseSchema = z.object({ data: deviceSessionSchema });
@@ -449,6 +456,8 @@ export const floorTableSchema = z.object({
   runningTotalMinor: minorUnitsSchema,
   minutesOpen: z.number().int().nullable(),
   readyCount: z.number().int(),
+  /** 16.4: open longer than stale_table_hours with no new activity. */
+  stale: z.boolean(),
 });
 
 export const floorReadyTicketSchema = z.object({
@@ -593,10 +602,6 @@ export const openingHoursSchema = z
   })
   .strict();
 
-export const taxRuleSchema = z
-  .object({ paymentMethod: z.enum(PAYMENT_METHODS), rateBps: z.number().int().min(0).max(10000) })
-  .strict();
-
 export const branchSettingsSchema = z.object({
   branch: z.object({
     id: z.uuid(),
@@ -688,3 +693,175 @@ export type CreateItemRequest = z.infer<typeof createItemRequestSchema>;
 export type UpdateItemRequest = z.infer<typeof updateItemRequestSchema>;
 export type ItemAvailability = z.infer<typeof itemAvailabilitySchema>;
 export type OptionAvailability = z.infer<typeof optionAvailabilitySchema>;
+
+// ---------------------------------------------------------------------------
+// Billing, Today and order history (7.5, 8.1, 8.2, 16.1, 16.4, 16.6, 16.12)
+// ---------------------------------------------------------------------------
+
+const dateStringSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
+
+export const voidLineRequestSchema = z
+  .object({ reason: z.string().trim().min(1).max(200) })
+  .strict();
+
+const paidCloseSchema = z
+  .object({
+    method: paymentMethodSchema,
+    amountMinor: minorUnitsSchema,
+    externalReceiptRef: z.string().trim().max(40).optional(),
+  })
+  .strict();
+
+const noPaymentCloseSchema = z
+  .object({
+    reason: z.enum(['no_payment', 'abandoned']),
+    note: z.string().trim().min(1).max(300),
+  })
+  .strict();
+
+/** 16.4: the body is either a paid close or a no-payment close. */
+export const closeTableRequestSchema = z.union([paidCloseSchema, noPaymentCloseSchema]);
+export type CloseTableRequest = z.infer<typeof closeTableRequestSchema>;
+
+export const closeTableResponseSchema = z.object({
+  data: z.object({
+    sessionId: z.uuid(),
+    totalMinor: minorUnitsSchema,
+    closeReason: z.enum(['paid', 'no_payment', 'abandoned']),
+    closedAt: z.string(),
+  }),
+});
+
+export const reopenTableResponseSchema = z.object({
+  data: z.object({ sessionId: z.uuid() }),
+});
+
+export const paymentSummarySchema = z.object({
+  method: paymentMethodSchema,
+  subtotalMinor: minorUnitsSchema,
+  taxMinor: minorUnitsSchema,
+  amountMinor: minorUnitsSchema,
+  createdAt: z.string(),
+});
+
+export const payOptionSchema = z.object({
+  method: paymentMethodSchema,
+  subtotalMinor: minorUnitsSchema,
+  taxMinor: minorUnitsSchema,
+  totalMinor: minorUnitsSchema,
+});
+
+export const customerBillSchema = z.object({
+  sessionId: z.uuid(),
+  currency: z.string(),
+  orders: z.array(orderSchema),
+  /** Subtotal of accepted and completed orders; tax is added at payment (16.12). */
+  totalMinor: minorUnitsSchema,
+  taxRules: z.array(taxRuleSchema),
+});
+export const customerBillResponseSchema = z.object({ data: customerBillSchema });
+
+export const staffBillOrderSchema = orderSchema.extend({ deviceLabel: z.string() });
+
+export const staffBillSchema = z.object({
+  sessionId: z.uuid(),
+  tableId: z.uuid(),
+  tableLabel: z.string(),
+  openedAt: z.string(),
+  currency: z.string(),
+  orders: z.array(staffBillOrderSchema),
+  payments: z.array(paymentSummarySchema),
+  subtotalMinor: minorUnitsSchema,
+  remainingSubtotalMinor: minorUnitsSchema,
+  pendingOrders: z.number().int(),
+  payOptions: z.array(payOptionSchema),
+  taxRules: z.array(taxRuleSchema),
+});
+export const staffBillResponseSchema = z.object({ data: staffBillSchema });
+
+export const recentlyClosedSessionSchema = z.object({
+  id: z.uuid(),
+  tableId: z.uuid(),
+  tableLabel: z.string(),
+  closedAt: z.string(),
+  totalMinor: minorUnitsSchema,
+  closeReason: z.enum(['paid', 'no_payment', 'abandoned']),
+  reopenable: z.boolean(),
+});
+export const recentlyClosedSessionsResponseSchema = z.object({
+  data: z.array(recentlyClosedSessionSchema),
+});
+
+export const orderHistoryItemSchema = z.object({
+  id: z.uuid(),
+  shortCode: z.string(),
+  status: z.enum(ORDER_STATUSES),
+  tableLabel: z.string(),
+  deviceLabel: z.string(),
+  paymentPref: z.enum(PAYMENT_PREFS),
+  totalMinor: minorUnitsSchema,
+  createdAt: z.string(),
+  acceptedByName: z.string().nullable(),
+});
+
+export const orderHistorySchema = z.object({
+  orders: z.array(orderHistoryItemSchema),
+  nextCursor: z.uuid().nullable(),
+});
+export const orderHistoryResponseSchema = z.object({ data: orderHistorySchema });
+
+export const orderHistoryQuerySchema = z
+  .object({
+    date: dateStringSchema.optional(),
+    from: dateStringSchema.optional(),
+    to: dateStringSchema.optional(),
+    status: z.enum(ORDER_STATUSES).optional(),
+    q: z.string().trim().max(50).optional(),
+    cursor: z.uuid().optional(),
+  })
+  .strict();
+
+export const staffOrderDetailSchema = orderSchema.extend({
+  tableLabel: z.string(),
+  deviceLabel: z.string(),
+  acceptedByName: z.string().nullable(),
+  rejectedByName: z.string().nullable(),
+  payments: z.array(paymentSummarySchema),
+});
+export const staffOrderDetailResponseSchema = z.object({ data: staffOrderDetailSchema });
+
+export const todayReportSchema = z.object({
+  businessDate: dateStringSchema,
+  currency: z.string(),
+  paidMinor: minorUnitsSchema,
+  taxCollectedMinor: minorUnitsSchema,
+  netPaidMinor: minorUnitsSchema,
+  billedMinor: minorUnitsSchema,
+  voidedMinor: minorUnitsSchema,
+  ordersCount: z.number().int(),
+  averageOrderMinor: minorUnitsSchema,
+  unpaidCloses: z.object({ count: z.number().int(), totalMinor: minorUnitsSchema }),
+  topItems: z.array(
+    z.object({ name: z.string(), quantity: z.number().int(), revenueMinor: minorUnitsSchema }),
+  ),
+  byMethod: z.array(
+    z.object({
+      method: paymentMethodSchema,
+      amountMinor: minorUnitsSchema,
+      taxMinor: minorUnitsSchema,
+      count: z.number().int(),
+    }),
+  ),
+});
+export const todayReportResponseSchema = z.object({ data: todayReportSchema });
+
+export type CustomerBill = z.infer<typeof customerBillSchema>;
+export type StaffBill = z.infer<typeof staffBillSchema>;
+export type StaffBillOrder = z.infer<typeof staffBillOrderSchema>;
+export type RecentlyClosedSession = z.infer<typeof recentlyClosedSessionSchema>;
+export type OrderHistory = z.infer<typeof orderHistorySchema>;
+export type OrderHistoryItem = z.infer<typeof orderHistoryItemSchema>;
+export type OrderHistoryQuery = z.infer<typeof orderHistoryQuerySchema>;
+export type StaffOrderDetail = z.infer<typeof staffOrderDetailSchema>;
+export type TodayReport = z.infer<typeof todayReportSchema>;
+export type VoidLineRequest = z.infer<typeof voidLineRequestSchema>;

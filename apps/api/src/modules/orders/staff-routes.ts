@@ -48,10 +48,21 @@ staffOrdersRouter.get('/menu', async (req, res, next) => {
 });
 
 // GET /orders/:id backs "View full order" on S2 and the S8 detail (16.13 item 3).
+// 16.7: history must be registered before /orders/:id, or Express treats "history" as an id.
+staffOrdersRouter.get('/orders/history', async (req, res, next) => {
+  try {
+    res.json({
+      data: await service.getOrderHistory(req.staff!, currentBranchId(req), req.query),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 staffOrdersRouter.get('/orders/:id', async (req, res, next) => {
   try {
     res.json({
-      data: await service.getOrderForStaff(req.staff!, currentBranchId(req), req.params.id),
+      data: await service.getOrderDetailForStaff(req.staff!, currentBranchId(req), req.params.id),
     });
   } catch (error) {
     next(error);
@@ -104,6 +115,70 @@ staffOrdersRouter.post('/ordering', async (req, res, next) => {
     const body = parse(orderingRequestSchema, req.body);
     await service.setOrdering(req.staff!, currentBranchId(req), body.enabled);
     res.json({ data: { ok: true } });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// S4 billing and 16.4 reopen (7.5, 16.4, 16.12)
+// ---------------------------------------------------------------------------
+
+staffOrdersRouter.get('/tables/:id/bill', async (req, res, next) => {
+  try {
+    res.json({
+      data: await service.getStaffBill(req.staff!, currentBranchId(req), req.params.id),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+staffOrdersRouter.post('/order-items/:id/void', async (req, res, next) => {
+  try {
+    res.json({
+      data: await service.voidOrderLine(
+        req.staff!,
+        currentBranchId(req),
+        req.params.id,
+        req.body,
+      ),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+staffOrdersRouter.get('/table-sessions/recent', async (req, res, next) => {
+  try {
+    res.json({
+      data: await service.listRecentlyClosed(req.staff!, currentBranchId(req)),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+staffOrdersRouter.post('/table-sessions/:id/close', async (req, res, next) => {
+  try {
+    res.json({
+      data: await service.closeTable(
+        req.staff!,
+        currentBranchId(req),
+        req.params.id,
+        req.body,
+      ),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+staffOrdersRouter.post('/table-sessions/:id/reopen', async (req, res, next) => {
+  try {
+    res.json({
+      data: await service.reopenTable(req.staff!, currentBranchId(req), req.params.id),
+    });
   } catch (error) {
     next(error);
   }

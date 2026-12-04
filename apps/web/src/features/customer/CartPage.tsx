@@ -8,6 +8,7 @@ import { api, ApiError, errorMessage } from '../../lib/api';
 import { fetchMenu } from '../../lib/customer-api';
 import { useOnline } from '../../lib/online';
 import { loadSession } from '../../lib/table';
+import { taxNote } from '../../lib/tax';
 import { ItemSheet } from './ItemSheet';
 import { PrivacyFooter, ScanScreen } from './ScanScreen';
 import type { CartLine } from './store';
@@ -301,6 +302,7 @@ export function CartPage() {
                 {formatMoney(totalMinor, data.currency)}
               </span>
             </div>
+            <p className="mt-2 text-xs text-slate-500">{taxNote(session.taxRules)}</p>
 
             <Button
               className="mt-3 w-full py-3"

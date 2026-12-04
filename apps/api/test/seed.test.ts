@@ -54,17 +54,24 @@ describe('seed-pulse', () => {
   it('imports 76 Pulse items with correct minor-unit prices and no duplicates on a second run', async () => {
     const first = await seedPulse(OWNER);
     expect(first).toMatchObject({ categories: 9, items: 76, createdOwner: true });
+    expect(first.createdStaff.map((staff) => staff.role).sort()).toEqual([
+      'bar',
+      'floor',
+      'kitchen',
+      'manager',
+    ]);
 
     const second = await seedPulse(OWNER);
     expect(second).toMatchObject({ categories: 9, items: 76, createdOwner: false });
+    expect(second.createdStaff).toEqual([]);
 
     expect(await count('brands')).toBe(1);
     expect(await count('branches')).toBe(1);
     expect(await count('dining_tables')).toBe(10);
     expect(await count('branch_settings')).toBe(1);
     expect(await count('branch_tax_rules')).toBe(4);
-    expect(await count('users')).toBe(1);
-    expect(await count('user_branches')).toBe(1);
+    expect(await count('users')).toBe(5);
+    expect(await count('user_branches')).toBe(5);
     expect(await count('categories')).toBe(9);
     expect(await count('items')).toBe(76);
     expect(await count('item_sizes')).toBe(76);
@@ -165,12 +172,26 @@ describe('seed-pulse', () => {
       email: string;
       role: string;
       must_change_password: boolean;
-    }>('select email, role, must_change_password from users');
+    }>("select email, role, must_change_password from users where role = 'owner'");
     expect(owner).toEqual({
       email: OWNER.ownerEmail,
       role: 'owner',
       must_change_password: true,
     });
+
+    const staff = await testPool.query<{ role: string; must_change_password: boolean }>(
+      "select role, must_change_password from users where role <> 'owner' order by role",
+    );
+    expect(staff.rows).toEqual([
+      { role: 'bar', must_change_password: true },
+      { role: 'floor', must_change_password: true },
+      { role: 'kitchen', must_change_password: true },
+      { role: 'manager', must_change_password: true },
+    ]);
+
+    const floor = first.createdStaff.find((member) => member.role === 'floor')!;
+    const floorLogin = await loginAgent(floor.email, floor.temporaryPassword);
+    expect(floorLogin.response.status).toBe(200);
 
     // The second run must not reset a password the owner already changed.
     const login = await loginAgent(OWNER.ownerEmail, OWNER.ownerPassword);

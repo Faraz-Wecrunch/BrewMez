@@ -59,3 +59,12 @@ customerOrdersRouter.post('/orders/:id/cancel', async (req, res, next) => {
     next(error);
   }
 });
+
+// 7.5: the running bill is readable only by a device with an accepted order in the session.
+customerOrdersRouter.get('/bill', async (req, res, next) => {
+  try {
+    res.json({ data: await service.getCustomerBill(req.device!) });
+  } catch (error) {
+    next(error);
+  }
+});

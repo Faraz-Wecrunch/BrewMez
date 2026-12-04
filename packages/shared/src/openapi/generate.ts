@@ -17,6 +17,8 @@ import {
   categoryResponseSchema,
   categorySchema,
   changePasswordRequestSchema,
+  closeTableRequestSchema,
+  closeTableResponseSchema,
   createCategoryRequestSchema,
   createItemRequestSchema,
   createOptionGroupRequestSchema,
@@ -25,6 +27,7 @@ import {
   createUserRequestSchema,
   createUserResponseSchema,
   createDeviceSessionRequestSchema,
+  customerBillResponseSchema,
   customerBrandSchema,
   customerMenuResponseSchema,
   deviceSessionResponseSchema,
@@ -43,6 +46,7 @@ import {
   okResponseSchema,
   openingHoursDaySchema,
   openingHoursSchema,
+  orderHistoryResponseSchema,
   orderResponseSchema,
   orderSchema,
   ordersResponseSchema,
@@ -52,8 +56,12 @@ import {
   optionGroupSchema,
   orderingRequestSchema,
   placeOrderRequestSchema,
+  recentlyClosedSessionsResponseSchema,
   rejectOrderRequestSchema,
   reorderCategoriesRequestSchema,
+  reopenTableResponseSchema,
+  staffBillResponseSchema,
+  staffOrderDetailResponseSchema,
   staffOrderRequestSchema,
   staffUserResponseSchema,
   staffUsersResponseSchema,
@@ -67,6 +75,7 @@ import {
   taxRuleSchema,
   temporaryPasswordResponseSchema,
   ticketStatusRequestSchema,
+  todayReportResponseSchema,
   updateBranchSettingsRequestSchema,
   updateCategoryRequestSchema,
   updateItemRequestSchema,
@@ -75,6 +84,7 @@ import {
   updateOptionRequestSchema,
   updateTableRequestSchema,
   updateUserRequestSchema,
+  voidLineRequestSchema,
 } from './schemas.js';
 
 /** Committed contract, consumed by the web app and checked in CI. */
@@ -185,6 +195,22 @@ export function buildOpenApiDocument() {
   const order = registry.register('Order', orderSchema);
   const orderResponse = registry.register('OrderResponse', orderResponseSchema);
   const ordersResponse = registry.register('OrdersResponse', ordersResponseSchema);
+  const voidLineRequest = registry.register('VoidLineRequest', voidLineRequestSchema);
+  const closeTableRequest = registry.register('CloseTableRequest', closeTableRequestSchema);
+  const closeTableResponse = registry.register('CloseTableResponse', closeTableResponseSchema);
+  const reopenTableResponse = registry.register('ReopenTableResponse', reopenTableResponseSchema);
+  const customerBillResponse = registry.register('CustomerBillResponse', customerBillResponseSchema);
+  const staffBillResponse = registry.register('StaffBillResponse', staffBillResponseSchema);
+  const recentlyClosedSessionsResponse = registry.register(
+    'RecentlyClosedSessionsResponse',
+    recentlyClosedSessionsResponseSchema,
+  );
+  const orderHistoryResponse = registry.register('OrderHistoryResponse', orderHistoryResponseSchema);
+  const staffOrderDetailResponse = registry.register(
+    'StaffOrderDetailResponse',
+    staffOrderDetailResponseSchema,
+  );
+  const todayReportResponse = registry.register('TodayReportResponse', todayReportResponseSchema);
   const tableResponse = registry.register('TableResponse', tableResponseSchema);
   const createTableRequest = registry.register('CreateTableRequest', createTableRequestSchema);
   const updateTableRequest = registry.register('UpdateTableRequest', updateTableRequestSchema);
@@ -968,6 +994,42 @@ export function buildOpenApiDocument() {
     },
   });
 
+  registry.registerPath({
+    method: 'get',
+    path: '/api/c/bill',
+    tags: ['customer orders'],
+    summary: 'Running bill of the table’s open session',
+    description:
+      'Section 7.5: only a device with at least one accepted or completed order in the open ' +
+      'session may read it. Prices exclude tax; the bill shows the subtotal and the tax note (16.12).',
+    security: [{ deviceSession: [] }],
+    responses: {
+      200: {
+        description: 'Accepted and completed orders of the session with the running subtotal.',
+        ...json(customerBillResponse, {
+          data: {
+            sessionId: '2b3c4d5e-6f70-4a8b-9c0d-1e2f3a4b5c6d',
+            currency: 'PKR',
+            orders: [{ ...orderExample, status: 'accepted' }],
+            totalMinor: 52000,
+            taxRules: [
+              { paymentMethod: 'cash', rateBps: 1600 },
+              { paymentMethod: 'card', rateBps: 800 },
+              { paymentMethod: 'wallet', rateBps: 800 },
+              { paymentMethod: 'other', rateBps: 1600 },
+            ],
+          },
+        }),
+      },
+      401: errorResponse('No, expired or revoked device session.', 'session_expired', 'This table session ended, please scan the QR code on your table again'),
+      403: errorResponse(
+        'This device has no accepted order in the table’s open session.',
+        'bill_not_available',
+        'The bill is only available after staff accept an order',
+      ),
+    },
+  });
+
   // -------------------------------------------------------------------------
   // Staff floor, approval and realtime (7.3, 7.4, 9, 16.3 and 16.5)
   // -------------------------------------------------------------------------
@@ -993,6 +1055,7 @@ export function buildOpenApiDocument() {
         runningTotalMinor: 52000,
         minutesOpen: 18,
         readyCount: 0,
+        stale: false,
       },
     ],
     readyTickets: [
@@ -1125,7 +1188,7 @@ export function buildOpenApiDocument() {
     summary: 'One order with lines, tickets, device and approval details',
     security: [{ staffSession: [] }],
     responses: {
-      200: { description: 'The order.', ...json(orderResponse, { data: orderExample }) },
+      200: { description: 'The order.', ...json(staffOrderDetailResponse, { data: { ...orderExample, tableLabel: 'T1', deviceLabel: 'Phone', acceptedByName: 'Pulse Floor', rejectedByName: null, payments: [] } }) },
       404: errorResponse('No such order in this branch.', 'not_found', 'Order not found'),
       ...staffErrors,
     },
@@ -1247,6 +1310,222 @@ export function buildOpenApiDocument() {
         ...json(okResponse, { data: { ok: true } }),
       },
       400: errorResponse('Body failed validation.', 'validation_failed', 'Invalid request'),
+      ...staffErrors,
+    },
+  });
+
+  // -------------------------------------------------------------------------
+  // S4 billing, close variants and reopen (7.5, 16.4, 16.7, 16.12)
+  // -------------------------------------------------------------------------
+
+  const staffBillOrderExample = { ...orderExample, status: 'accepted', deviceLabel: 'Phone' };
+  const paymentExample = {
+    method: 'cash',
+    subtotalMinor: 52000,
+    taxMinor: 8320,
+    amountMinor: 60320,
+    createdAt: '2026-12-03T07:20:00.000Z',
+  };
+  const staffBillExample = {
+    sessionId: '2b3c4d5e-6f70-4a8b-9c0d-1e2f3a4b5c6d',
+    tableId: '4d5e6f70-8a9b-4c1d-9e2f-3a4b5c6d7e8f',
+    tableLabel: 'T1',
+    openedAt: '2026-12-03T07:00:00.000Z',
+    currency: 'PKR',
+    orders: [staffBillOrderExample],
+    payments: [paymentExample],
+    subtotalMinor: 52000,
+    remainingSubtotalMinor: 0,
+    pendingOrders: 0,
+    payOptions: [
+      { method: 'cash', subtotalMinor: 0, taxMinor: 0, totalMinor: 0 },
+      { method: 'card', subtotalMinor: 0, taxMinor: 0, totalMinor: 0 },
+    ],
+    taxRules: [
+      { paymentMethod: 'cash', rateBps: 1600 },
+      { paymentMethod: 'card', rateBps: 800 },
+    ],
+  };
+  const orderHistoryExample = {
+    orders: [
+      {
+        id: orderExample.id,
+        shortCode: orderExample.shortCode,
+        status: 'accepted',
+        tableLabel: 'T1',
+        deviceLabel: 'Phone',
+        paymentPref: 'table',
+        totalMinor: 52000,
+        createdAt: orderExample.createdAt,
+        acceptedByName: 'Pulse Floor',
+      },
+    ],
+    nextCursor: null,
+  };
+  const recentlyClosedExample = {
+    id: '2b3c4d5e-6f70-4a8b-9c0d-1e2f3a4b5c6d',
+    tableId: '4d5e6f70-8a9b-4c1d-9e2f-3a4b5c6d7e8f',
+    tableLabel: 'T1',
+    closedAt: '2026-12-03T07:30:00.000Z',
+    totalMinor: 60320,
+    closeReason: 'paid',
+    reopenable: true,
+  };
+  const todayExample = {
+    businessDate: '2026-12-03',
+    currency: 'PKR',
+    paidMinor: 60320,
+    taxCollectedMinor: 8320,
+    netPaidMinor: 52000,
+    billedMinor: 52000,
+    voidedMinor: 0,
+    ordersCount: 1,
+    averageOrderMinor: 52000,
+    unpaidCloses: { count: 0, totalMinor: 0 },
+    topItems: [{ name: 'Cappuccino', quantity: 1, revenueMinor: 52000 }],
+    byMethod: [{ method: 'cash', amountMinor: 60320, taxMinor: 8320, count: 1 }],
+  };
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/s/tables/{id}/bill',
+    tags: ['staff billing'],
+    summary: 'The open session’s bill for S4',
+    description:
+      'Orders grouped with device labels, recorded payments and payOptions with live tax per method ' +
+      '(16.12). remainingSubtotalMinor excludes payments already recorded after a reopen.',
+    security: [{ staffSession: [] }],
+    responses: {
+      200: { description: 'The table’s open session.', ...json(staffBillResponse, { data: staffBillExample }) },
+      404: errorResponse('This table has no open session.', 'not_found', 'This table does not have an open session'),
+      ...staffErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/s/order-items/{id}/void',
+    tags: ['staff billing'],
+    summary: 'Void one line with a reason',
+    description:
+      'Section 7.5: allowed on accepted or completed orders while the session is open. Recomputes ' +
+      'order totals, cancels a ticket whose lines are all voided, audits and publishes updates.',
+    security: [{ staffSession: [] }],
+    request: { body: { content: { 'application/json': { schema: voidLineRequest } } } },
+    responses: {
+      200: { description: 'The order after the void.', ...json(orderResponse, { data: orderExample }) },
+      400: errorResponse('Body failed validation.', 'validation_failed', 'Invalid request'),
+      404: errorResponse('No such line in this branch.', 'not_found', 'Order line not found'),
+      409: errorResponse(
+        'The line is already voided, the order is not accepted, or the session is closed.',
+        'invalid_transition',
+        'This line cannot be voided',
+      ),
+      ...staffErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/s/table-sessions/recent',
+    tags: ['staff billing'],
+    summary: 'Tables closed in the last 30 minutes',
+    description: 'Section 16.4: manager and owner see this list with a Reopen button.',
+    security: [{ staffSession: [] }],
+    responses: {
+      200: {
+        description: 'Recently closed sessions, newest first.',
+        ...json(recentlyClosedSessionsResponse, { data: [recentlyClosedExample] }),
+      },
+      ...staffErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/s/table-sessions/{id}/close',
+    tags: ['staff billing'],
+    summary: 'Close a table, paid or without payment',
+    description:
+      'Section 7.5 with 16.4 and 16.12: one body is a paid close (method, amountMinor, optional ' +
+      'externalReceiptRef) and the other is a no-payment close (reason and note). Rejects pending ' +
+      'orders, serves live tickets, completes orders, revokes the table’s devices and publishes ' +
+      'table.updated plus session.revoked.',
+    security: [{ staffSession: [] }],
+    request: { body: { content: { 'application/json': { schema: closeTableRequest } } } },
+    responses: {
+      200: {
+        description: 'Session closed.',
+        ...json(closeTableResponse, {
+          data: {
+            sessionId: staffBillExample.sessionId,
+            totalMinor: 60320,
+            closeReason: 'paid',
+            closedAt: recentlyClosedExample.closedAt,
+          },
+        }),
+      },
+      400: errorResponse('Body failed validation.', 'validation_failed', 'Invalid request'),
+      404: errorResponse('No such session in this branch.', 'not_found', 'Table session not found'),
+      409: errorResponse(
+        'The session is closed, a pending order exists, or amountMinor does not match the bill.',
+        'amount_mismatch',
+        'The total changed, check the bill and try again',
+      ),
+      ...staffErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/s/table-sessions/{id}/reopen',
+    tags: ['staff billing'],
+    summary: 'Reopen a recently closed table',
+    description:
+      'Section 16.4: manager and owner only, inside reopen_window_min and only when the table has ' +
+      'no other open session. Payments stay; revoked devices stay revoked.',
+    security: [{ staffSession: [] }],
+    responses: {
+      200: {
+        description: 'Session reopened.',
+        ...json(reopenTableResponse, { data: { sessionId: staffBillExample.sessionId } }),
+      },
+      ...staffErrors,
+      403: errorResponse('Only a manager or owner can reopen.', 'forbidden', 'Only a manager or owner can reopen a table'),
+      404: errorResponse('No such session in this branch.', 'not_found', 'Table session not found'),
+      409: errorResponse(
+        'The session is already open, the reopen window passed, or another session is open.',
+        'reopen_window_passed',
+        'This table can no longer be reopened',
+      ),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/s/orders/history',
+    tags: ['staff billing'],
+    summary: 'Order history for S8 and A9',
+    description:
+      'Section 16.7: today by default, with a business date or a from/to range, status, short code ' +
+      'or table search and a keyset cursor. At most 50 rows per page.',
+    security: [{ staffSession: [] }],
+    request: {
+      query: z.object({
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        status: z.string().optional(),
+        q: z.string().max(50).optional(),
+        cursor: z.uuid().optional(),
+      }),
+    },
+    responses: {
+      200: {
+        description: 'Orders newest first with a next cursor when another page exists.',
+        ...json(orderHistoryResponse, { data: orderHistoryExample }),
+      },
+      400: errorResponse('Query failed validation.', 'validation_failed', 'Invalid request'),
       ...staffErrors,
     },
   });
@@ -1568,6 +1847,25 @@ export function buildOpenApiDocument() {
         'validation_failed',
         'Invalid request',
       ),
+      ...staffErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/a/reports/today',
+    tags: ['admin reports'],
+    summary: 'Today report for A1',
+    description:
+      'Section 16.6: business date in the branch timezone minus the cutoff hour, with tax and net ' +
+      'paid split out (16.12). paid plus unpaid closes explains billed.',
+    security: [{ staffSession: [] }],
+    request: {
+      query: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }),
+    },
+    responses: {
+      200: { description: 'The business day’s numbers.', ...json(todayReportResponse, { data: todayExample }) },
+      400: errorResponse('Query failed validation.', 'validation_failed', 'Invalid request'),
       ...staffErrors,
     },
   });

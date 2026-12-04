@@ -117,6 +117,7 @@ export function StaffLayout() {
         {isFloorRole && (
           <>
             <StaffNav to="/staff/floor" label="Floor" />
+            <StaffNav to="/staff/orders" label="Orders" />
             <StaffNav to="/staff/new-order" label="New order" />
           </>
         )}

@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-04 · Current chunk: 8 complete · Next: 9 (billing)
+Last updated: 2026-12-04 · Current chunk: 9 complete · Next: 10 (abuse controls)
 
 ## Done
 
@@ -89,9 +89,10 @@ Last updated: 2026-12-04 · Current chunk: 8 complete · Next: 9 (billing)
   owner and manager. Every menu query filters by `brand_id`.
 - `npm run seed-pulse` imports the canonical menu from `docs/pulse-seed-data.md`: 9 categories,
   76 items (one size each), 4 option groups with 16 options, the 66 documented item/option-group
-  links, 10 tables with random QR tokens, branch settings, the four tax rules and one owner
-  (`OWNER_EMAIL`/`OWNER_PASSWORD`, forced password change). A second run changes no counts,
-  leaves an edited price alone and does not create a second owner.
+  links, 10 tables with random QR tokens, branch settings, the four tax rules, one owner
+  (`OWNER_EMAIL`/`OWNER_PASSWORD`, forced password change) and one account each for manager, floor,
+  bar and kitchen with printed one-time passwords (owner update 2026-12-04). A second run changes
+  no counts, leaves an edited price alone and does not create a second owner or duplicate staff.
 - The cross-tenant harness now probes the item list, a foreign price edit and a foreign sold-out
   toggle. Menu tests cover the role matrix, default-size handling, price history and audit,
   option editing, availability listing and validation errors; the seed test asserts all counts,
@@ -312,23 +313,73 @@ Last updated: 2026-12-04 · Current chunk: 8 complete · Next: 9 (billing)
   one-ticket-per-station constraint. `npm run typecheck`, `npm test`, `npm run openapi:check` and
   `npm run web:build` all pass.
 
-## Next: chunk 9 (billing)
+### Chunk 9 — billing
 
-S4, void, close table, revoke sessions, bill endpoint and C6, A1 Today. Done when: closing a table
-revokes sessions, the bill visibility rule is tested, Today matches the paid total. Load 7.5, 8.2,
-10.1, 10.2, 10.3. Ticket transitions now exist, so S4's "mark every ticket served" close step can
-use them, and the floor and station screens are live.
+- S4 `/staff/tables/:id` loads `GET /api/s/tables/:id/bill`: accepted and completed orders grouped
+  with per-line void, recorded payments, the remaining subtotal, live pay options per method, an
+  optional till receipt number, paid close, close without payment (reason plus required note) and
+  the "This bill is not a tax invoice." footer. Occupied table tiles on S2 link to it.
+- C6 `/bill` loads `GET /api/c/bill`. The endpoint returns the running bill only to a device with an
+  accepted order in the open session; any other device gets `403 bill_not_available`. The screen
+  shows each order with voided lines struck through, the subtotal, the tax note built from
+  `branch_tax_rules`, the payment-preference hint, the non-tax-invoice footer and a link from C5
+  that appears only after an order is accepted.
+- VOID: `POST /api/s/order-items/:id/void` takes a reason, marks the line `voided_at`/`voided_by`,
+  recomputes the order subtotal/total, cancels tickets whose lines are all voided, writes
+  `order_item.voided` and publishes the order and table updates. It is allowed on accepted orders
+  and on completed orders while their session is open after a reopen.
+- Close: `POST /api/s/table-sessions/:id/close` accepts either a paid close (`method`,
+  `amountMinor`, optional `externalReceiptRef`) or a no-payment close (`reason` of `no_payment` or
+  `abandoned` plus a required `note`). The server computes the remaining subtotal as session
+  subtotal minus prior `payments.subtotal_minor`, then tax for the chosen method and compares the
+  result with `amountMinor`; a stale screen gets `409 amount_mismatch`. Zero remaining writes no
+  payment row. Close marks orders completed, tickets served, writes the payment and audit rows,
+  sets `close_reason`, stores the receipt ref and revokes every table device
+  (`revoked_reason='table_closed'`), publishing `session.revoked`.
+- Reopen: `POST /api/s/table-sessions/:id/reopen` is owner/manager only, requires a closed session
+  inside `reopen_window_min` and no other open session at the table (`409 reopen_window_passed` or
+  `409 table_has_open_session`). It clears `closed_at`/`close_reason` and records
+  `reopened_at`/`reopened_by`; devices stay revoked. `GET /api/s/table-sessions/recent` feeds the
+  S2 Recently closed list, with a Reopen button disabled once the window has passed.
+- Stale flag: S2 turns an occupied tile amber when the session's latest accepted order, served
+  ticket or void (falling back to `opened_at`) is older than `stale_table_hours`, with the
+  "Open a long time, check this table" note.
+- Today: `GET /api/a/reports/today` (permission `reports.today`) returns paid, tax collected, net
+  paid, billed, voided, orders, average, unpaid closes, top items and the method split for one
+  business date. A1 `/admin` shows the cards and reconciliation hint and refreshes every minute.
+- History: `GET /api/s/orders/history` filters by date or from/to, status and code/table search with
+  a `(created_at, id)` keyset cursor. S8 `/staff/orders` and A9 `/admin/orders` share the screen and
+  the read-only detail at `/staff/orders/:id` and `/admin/orders/:id` shows lines, who accepted or
+  rejected, voids and session payments. `GET /api/s/orders/:id` now returns that staff detail.
+- Tax: printed menu prices exclude tax. At order time tax is 0 and the total equals the subtotal; at
+  payment tax is `(subtotal x rate_bps + 5000) / 10000` rounded down (halves round up) from
+  `branch_tax_rules` (Pulse seed: cash 1600, card 800, wallet 800, other 1600). `payments` stores
+  the subtotal and tax; `payments.amount_minor` is their sum. On a paid close
+  `table_sessions.total_minor` is the sum of payment amounts; on a no-payment close it is the
+  subtotal. Today reports tax collected and net paid alongside the existing paid total.
+- Tests: 144 API (up from 134) and 27 shared. `billing.test.ts` proves the bill visibility rule,
+  tax by method on close, the no-payment path and its note, amount mismatch, void and ticket
+  cancellation, reopen inside and outside the window, the other-open-session guard, close after
+  reopen charging only the remaining subtotal (with its own tax), Today reconciling
+  paid/tax/net/billed with the payments, order history and detail, and the stale flag.
+- No migration was needed; 007 already has `branch_tax_rules`, the payment tax columns, the close
+  and reopen columns, and the settings. `npm run typecheck`, `npm test`, `npm run openapi:check` and
+  `npm run web:build` all pass.
 
-The CI pipeline itself (install, typecheck, tests, audit, secret scan) is section 12, built with
-chunk 10; `npm test` and `npm run openapi:check` are already the commands it will call.
+## Next: chunk 10 (abuse controls and security hardening)
+
+Rate limiters, block device (S6), New device badge, helmet and CSP, cookie audit, authorization
+matrix tests, dependency and secret scans, plus the remaining 16.10 tests. Done when section 11.11 is
+fully ticked. Load 7.7, 11, 12.1.
 
 ## Decisions that differ from the spec
 
-1. **Tax by payment method (spec 16.12).** Menu prices exclude tax. At order time `tax_minor` is 0
-   and `total_minor` equals the subtotal; tax is computed at payment from `branch_tax_rules`.
-   `branches.tax_rate_bps` stays per 6.2 but is unused in R1 (0). Rates: cash 1600, card 800,
-   wallet 800 (to confirm), other 1600 (to confirm). `payments` stores `subtotal_minor` and
-   `tax_minor`; `payments.amount_minor` is their sum.
+1. **Tax by payment method (spec 16.12).** Menu prices exclude tax and stay as seeded. At order
+   time `tax_minor` is 0 and `total_minor` equals the subtotal; tax is computed at payment from
+   `branch_tax_rules`, so the receipt/bill is the only place it appears. `branches.tax_rate_bps`
+   stays per 6.2 but is unused in R1 (0). The owner confirmed the rates on 2026-12-04: cash 1600
+   (16 percent), card 800 (8 percent); wallet keeps the card rate and other the cash rate per
+   16.12. `payments` stores `subtotal_minor` and `tax_minor`; `payments.amount_minor` is their sum.
 2. **Order completion** happens on "all tickets served/cancelled" (7.4) and again idempotently when
    the table closes (7.5). Otherwise C5 can never render `Completed`, because closing revokes devices.
 3. **Add `GET /s/orders/:id`** — S2's "View full order" has no endpoint in 8.2.
@@ -420,8 +471,9 @@ chunk 10; `npm test` and `npm run openapi:check` are already the commands it wil
     Tablet, Device) when the session is created. S6 will show it; no extra field is needed.
 34. **The sticky cart bar links to `/cart`** now that C4 exists. It is hidden when the cart is empty
     and uses the same cart store and totals as C3.
-35. **The footer says "Powered by BrewMez"** until Pulse's wording and domain are confirmed (open
-    question 3). The line is hidden when `show_powered_by` is false.
+35. **The footer says "Powered by BrewMez"**; the owner confirmed that wording on 2026-12-04 and
+    the Pulse domain/logo are still open for chunk 11. The line is hidden when `show_powered_by` is
+    false.
 36. **The ordering-open check is 7.2 step 1b, before blocked-device and idempotency handling**, as
     16.3 adds it. A retry of an order that was already accepted is therefore still refused once the
     branch pauses; there is no pending order to recover in that state.
@@ -471,17 +523,42 @@ chunk 10; `npm test` and `npm run openapi:check` are already the commands it wil
 50. **Ticket moves are not audited.** The R1 audit list in section 6 does not name any ticket action;
     the order's completed status and the published events carry the outcome. Add
     `ticket.prepared`/`ticket.served` rows if the pilot wants a per-station history.
+51. **The seed creates one account each for floor, bar, kitchen and manager** (owner answer
+    2026-12-04), in addition to the owner. This overrides 6.9's owner-only seed. Emails are
+    `manager@pulse.local`, `floor@pulse.local`, `bar@pulse.local` and `kitchen@pulse.local`; each
+    gets a one-time temporary password printed by `npm run seed-pulse` and must change it at first
+    sign-in. The owner edits roles later and can reset a password from A6.
+52. **The seed menu in `docs/pulse-seed-data.md` is final for R1** (owner answer 2026-12-04); no
+    replacement menu is expected before the pilot.
+53. **`menu.changed` is published on every menu edit**, including admin-only edits (owner left the
+    choice to us, 2026-12-04); clients invalidate their menu queries on the event.
+54. **A9 reuses `GET /s/orders/history`.** Section 8.2 has no admin history endpoint and A9 shows the
+    same columns, so the owner/manager admin screen calls the staff route (both hold
+    `order.accept_reject`). The detail route is likewise `GET /s/orders/:id`.
+55. **Reopen leaves table devices revoked.** Devices were killed by the close transaction and cannot
+    be un-revoked safely, so a reopened session is staff-driven until guests scan again; a fresh scan
+    creates a new device session on the same open table session.
+56. **Branches without tax rules pay 0 tax.** `branch_tax_rules` has no database default; the seed
+    writes the four Pulse rates and A7 creates or updates rows. A new branch starts at zero until
+    the owner saves its rules, which matches the spec's "leave branches.tax_rate_bps at 0" default.
+
+## Owner answers (recorded 2026-12-04)
+
+The owner answered the four earlier questions. Do not ask again unless Pulse changes its mind.
+
+1. **Tax** — menu prices stay as seeded. Tax is applied only when the bill/receipt is produced, not
+   at order time: cash 16 percent, card 8 percent. Wallet/other follow 16.12 (wallet = card rate,
+   other = cash rate). This matches decision 1.
+2. **Staff role split** — one account each for floor, bar, kitchen and manager; the owner edits them
+   later. Created by `npm run seed-pulse` (decision 51).
+3. **Branding** — keep "Powered by BrewMez" (decision 35); only the domain and logo remain for chunk
+   11.
+4. **Menu data** — use the seed data in `docs/pulse-seed-data.md` as final for R1 (decision 52).
+5. **`menu.changed`** — publish it on every menu edit; the owner left the choice to us (decision 53).
 
 ## Open questions
 
-1. **Tax assumptions to confirm with Pulse's accountant** (16.11/16.12; not blocking chunks 2–6):
-   wallet takes the card rate (800 bps), other takes 1600 bps, menu prices really exclude tax, and
-   platform totals must match the till. The 16.12 model is implemented as written.
-2. **Staff role split** for the 5 accounts (still to be confirmed with Pulse). The chunk 3 seed
-   creates only the owner, as 6.9 specifies; the other four accounts wait for the confirmed role
-   mix and are now created from A6 (`POST /a/users`).
-3. Pulse domain, logo and "Powered by" wording (needed by chunk 11).
-4. Whether `menu.changed` should be published when staff edit the menu only via admin (planned: yes).
+None. Everything the build needed from the owner is recorded above; anything new belongs here.
 
 ## Migration rollback notes
 
@@ -505,6 +582,8 @@ Each file is one transaction; revert in reverse order and only with the pilot st
 - Chunk 7 added no migration; it uses `table_sessions`, `order_tickets`, `branch_order_counters`,
   `branches.ordering_enabled` and the existing indexes.
 - Chunk 8 added no migration; ticket statuses and timestamps were already in 005.
+- Chunk 9 added no migration; billing, close/reopen, history and Today use the 005/007 tables and
+  `branch_tax_rules`.
 
 ## Environment notes
 
@@ -525,6 +604,9 @@ Each file is one transaction; revert in reverse order and only with the pilot st
 - The manual smoke run signed in as the seeded dev owner and changed its password from
   `change-this-password` to `pulse-pilot-2026`. Re-run `npm run seed-pulse` only to refill gaps; to
   reset the dev password use `npm run reset-owner-password -- owner@pulse.local`.
+- The dev seed was re-run on 2026-12-04 and created the four staff accounts with one-time passwords
+  printed in that run's output. They must change them at first sign-in; the owner can issue a new
+  temporary password from A6 if one is lost. Do not commit those passwords.
 
 ## Repo layout as built
 
@@ -551,26 +633,28 @@ D:\Work\BrewMez\
           modules\tables\  repository.ts  service.ts  routes.ts
           modules\staff\  repository.ts  service.ts  routes.ts
           modules\settings\  repository.ts  service.ts  routes.ts
+          modules\reports\  routes.ts
     test\  db.ts  fixtures.ts  auth-fixtures.ts  global-setup.ts  setup-env.ts  db-url.ts
            auth.test.ts  menu.test.ts  seed.test.ts  permissions.test.ts  tenancy.test.ts
            scripts.test.ts  constraints.test.ts  health.test.ts  tables.test.ts
            staff.test.ts  settings.test.ts  customer.test.ts  orders.test.ts  floor.test.ts
-           tickets.test.ts
+           tickets.test.ts  billing.test.ts
   apps\web\
     package.json  tsconfig.json  vite.config.ts  index.html
     src\  main.tsx  App.tsx  styles.css
           lib\  api.ts  money.ts  session.ts  table.ts  customer-api.ts  online.ts
-                 events.ts  sound.ts
+                 events.ts  sound.ts  tax.ts
           components\  ui.tsx  ChangePasswordScreen.tsx
-          features\admin\  AdminLayout.tsx  LoginPage.tsx
+          features\admin\  AdminLayout.tsx  LoginPage.tsx  TodayPage.tsx
             menu\  MenuPage.tsx  ItemEditorPage.tsx
             option-groups\  OptionGroupsPage.tsx
             tables\  TablesPage.tsx
             staff\  StaffPage.tsx
             settings\  SettingsPage.tsx
           features\customer\  EntryPage.tsx  CustomerMenuPage.tsx  ItemSheet.tsx
-                             CartBar.tsx  CartPage.tsx  OrdersPage.tsx  ScanScreen.tsx
-                             store.ts
+                             CartBar.tsx  CartPage.tsx  OrdersPage.tsx  BillPage.tsx
+                             ScanScreen.tsx  store.ts
           features\staff\  StaffLayout.tsx  StaffLoginPage.tsx  FloorPage.tsx
                             NewOrderPage.tsx  StationPage.tsx  AvailabilityPanel.tsx
+                            TableBillPage.tsx  OrderHistoryPage.tsx
 ```

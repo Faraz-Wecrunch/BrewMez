@@ -60,7 +60,7 @@ const EVENT_NAMES = [
 export function useStaffEvents(): { unstable: boolean } {
   return useEvents(
     '/api/s/events',
-    [['floor'], ['staff-order'], ['staff-menu'], ['station-tickets'], ['availability']],
+    [['floor'], ['staff-order'], ['staff-menu'], ['station-tickets'], ['availability'], ['staff-bill'], ['recently-closed'], ['order-history'], ['staff-order-detail'], ['today']],
     true,
   );
 }
@@ -68,7 +68,7 @@ export function useStaffEvents(): { unstable: boolean } {
 export function useCustomerEvents(enabled: boolean): { unstable: boolean } {
   return useEvents(
     '/api/c/events',
-    [['customer-menu'], ['customer-orders'], ['customer-order']],
+    [['customer-menu'], ['customer-orders'], ['customer-order'], ['customer-bill']],
     enabled,
   );
 }

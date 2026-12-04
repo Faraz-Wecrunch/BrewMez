@@ -1,21 +1,33 @@
 import type {
+  CloseTableRequest,
+  CustomerBill,
   Floor,
   FloorPendingOrder,
   FloorReadyTicket,
   FloorTable,
   Order,
+  OrderHistory,
+  PaymentMethod,
   PlaceOrderRequest,
   RejectOrderRequest,
+  StaffBill,
+  StaffOrderDetail,
   StaffOrderRequest,
   Station,
   StationTicket,
+  TodayReport,
 } from '@brewmez/shared';
 import {
   can,
+  closeTableRequestSchema,
+  orderHistoryQuerySchema,
+  PAYMENT_METHODS,
   placeOrderRequestSchema,
   rejectOrderRequestSchema,
   staffOrderRequestSchema,
+  taxMinorFor,
   ticketStatusRequestSchema,
+  voidLineRequestSchema,
 } from '@brewmez/shared';
 import type { StaffContext } from '../../middleware/auth.js';
 import { audit, writeAudit } from '../../audit.js';
@@ -369,16 +381,21 @@ export async function getFloor(staff: StaffContext, branchId: string): Promise<F
       minutesWaiting: row.minutesWaiting,
     };
   });
-  const tables: FloorTable[] = tableRows.map((row) => ({
-    id: row.id,
-    label: row.label,
-    state: row.readyCount > 0 ? 'ready' : row.sessionId ? 'occupied' : 'empty',
-    runningTotalMinor: Number(row.runningTotalMinor ?? 0),
-    minutesOpen: row.openedAt
-      ? Math.max(0, Math.floor((Date.now() - row.openedAt.getTime()) / 60_000))
-      : null,
-    readyCount: row.readyCount,
-  }));
+  const tables: FloorTable[] = tableRows.map((row) => {
+    const staleAfterMs = branch.staleTableHours * 3_600_000;
+    const lastActivity = row.lastActivityAt ?? row.openedAt;
+    return {
+      id: row.id,
+      label: row.label,
+      state: row.readyCount > 0 ? 'ready' : row.sessionId ? 'occupied' : 'empty',
+      runningTotalMinor: Number(row.runningTotalMinor ?? 0),
+      minutesOpen: row.openedAt
+        ? Math.max(0, Math.floor((Date.now() - row.openedAt.getTime()) / 60_000))
+        : null,
+      readyCount: row.readyCount,
+      stale: Boolean(lastActivity && Date.now() - new Date(lastActivity).getTime() > staleAfterMs),
+    };
+  });
   const readyTickets: FloorReadyTicket[] = readyRows.map((row) => ({
     id: row.id,
     orderId: row.orderId,
@@ -513,7 +530,8 @@ export async function setTicketStatus(
   return (await buildStationTickets([row]))[0]!;
 }
 
-export async function getOrderForStaff(  staff: StaffContext,
+export async function getOrderForStaff(
+  staff: StaffContext,
   branchId: string,
   orderId: string,
 ): Promise<Order> {
@@ -699,4 +717,426 @@ export async function setOrdering(
   if (!updated) throw new ApiError('not_found', 'Branch not found');
   notifyBranch(branchId, 'menu.changed', { enabled });
   await notifyBranchDevices(staff.brandId, branchId, 'menu.changed', { enabled });
+}
+
+// ---------------------------------------------------------------------------
+// Billing, closing, reopening, history and Today (7.5, 16.4, 16.6, 16.7, 16.12)
+// ---------------------------------------------------------------------------
+
+function payOptions(
+  rules: { paymentMethod: PaymentMethod; rateBps: number }[],
+  subtotalMinor: number,
+): { method: PaymentMethod; subtotalMinor: number; taxMinor: number; totalMinor: number }[] {
+  const rates = new Map(rules.map((rule) => [rule.paymentMethod, rule.rateBps]));
+  return PAYMENT_METHODS.map((method) => {
+    const taxMinor = taxMinorFor(subtotalMinor, rates.get(method) ?? 0);
+    return { method, subtotalMinor, taxMinor, totalMinor: subtotalMinor + taxMinor };
+  });
+}
+
+export async function getCustomerBill(device: DeviceSessionRow): Promise<CustomerBill> {
+  const session = await repository.findOpenSessionForDevice(
+    device.brandId,
+    device.branchId,
+    device.tableId,
+    device.sessionId,
+  );
+  if (!session) {
+    throw new ApiError('bill_not_available', 'The bill is only available after staff accept an order');
+  }
+  const orders = await repository.hydrate(await repository.listOpenSessionOrders(session.id));
+  return {
+    sessionId: session.id,
+    currency: device.currency,
+    orders,
+    totalMinor: orders.reduce((sum, order) => sum + order.totalMinor, 0),
+    taxRules: device.taxRules,
+  };
+}
+
+export async function getStaffBill(
+  staff: StaffContext,
+  branchId: string,
+  tableId: string,
+): Promise<StaffBill> {
+  const session = await repository.findOpenSessionForTable(staff.brandId, branchId, tableId);
+  if (!session) throw new ApiError('not_found', 'This table does not have an open session');
+
+  const [rows, payments, rules, pendingOrders] = await Promise.all([
+    repository.listOpenSessionOrdersForStaff(staff.brandId, branchId, session.id),
+    repository.listSessionPayments(session.id),
+    repository.listBranchTaxRulesForBranch(branchId),
+    repository.countPendingOrdersForBranch(staff.brandId, branchId, tableId),
+  ]);
+  const orders = await repository.hydrate(rows);
+  const subtotalMinor = orders.reduce((sum, order) => sum + order.totalMinor, 0);
+  const paidSubtotal = payments.reduce((sum, payment) => sum + Number(payment.subtotalMinor), 0);
+  const remainingSubtotalMinor = Math.max(0, subtotalMinor - paidSubtotal);
+
+  return {
+    sessionId: session.id,
+    tableId,
+    tableLabel: session.tableLabel,
+    openedAt: session.openedAt.toISOString(),
+    currency: session.currency,
+    orders: orders.map((order, index) => ({ ...order, deviceLabel: rows[index]!.deviceLabel })),
+    payments: payments.map((payment) => ({
+      method: payment.method,
+      subtotalMinor: Number(payment.subtotalMinor),
+      taxMinor: Number(payment.taxMinor),
+      amountMinor: Number(payment.amountMinor),
+      createdAt: payment.createdAt.toISOString(),
+    })),
+    subtotalMinor,
+    remainingSubtotalMinor,
+    pendingOrders,
+    payOptions: payOptions(rules, remainingSubtotalMinor),
+    taxRules: rules,
+  };
+}
+
+export async function voidOrderLine(
+  staff: StaffContext,
+  branchId: string,
+  lineId: string,
+  body: unknown,
+): Promise<Order> {
+  const input = parse(voidLineRequestSchema, body);
+  const result = await withTransaction(async (client) => {
+    const line = await repository.lockOrderItemForVoid(client, staff.brandId, branchId, lineId);
+    if (!line) throw new ApiError('not_found', 'Order line not found');
+    if (line.voidedAt) throw new ApiError('invalid_transition', 'This line is already voided');
+    if (line.sessionStatus !== 'open') {
+      throw new ApiError('invalid_transition', 'The table session is closed');
+    }
+    if (line.orderStatus !== 'accepted' && line.orderStatus !== 'completed') {
+      throw new ApiError('invalid_transition', 'Only accepted orders can be voided');
+    }
+
+    await repository.voidOrderItem(client, lineId, staff.userId, input.reason);
+    await repository.recalculateOrderTotals(client, line.orderId);
+    const cancelled = await repository.cancelEmptyTickets(client, line.orderId);
+    await writeAudit(client, {
+      brandId: staff.brandId,
+      branchId,
+      actorType: 'staff',
+      actorId: staff.userId,
+      action: 'order_item.voided',
+      entityType: 'order_item',
+      entityId: lineId,
+      meta: {
+        orderId: line.orderId,
+        itemName: line.itemName,
+        quantity: line.quantity,
+        lineTotalMinor: Number(line.lineTotalMinor),
+        reason: input.reason,
+        cancelledTicketIds: cancelled.map((ticket) => ticket.id),
+      },
+    });
+    return { line, cancelled };
+  });
+
+  const order = await repository.findOrderByIdForStaff(staff.brandId, branchId, result.line.orderId);
+  if (!order) throw new Error('order vanished after void');
+  notifyOrder(branchId, result.line.deviceSessionId, 'order.updated', order.id, order.status);
+  for (const ticket of result.cancelled) {
+    notifyBranch(branchId, 'ticket.updated', {
+      ticketId: ticket.id,
+      orderId: result.line.orderId,
+      station: ticket.station,
+      status: 'cancelled',
+    });
+  }
+  notifyBranch(branchId, 'table.updated', { tableId: result.line.tableId });
+  return order;
+}
+
+export async function closeTable(
+  staff: StaffContext,
+  branchId: string,
+  sessionId: string,
+  body: unknown,
+): Promise<{ sessionId: string; totalMinor: number; closeReason: 'paid' | 'no_payment' | 'abandoned'; closedAt: string }> {
+  const input = parse(closeTableRequestSchema, body);
+  const result = await withTransaction(async (client) => {
+    const session = await repository.lockTableSession(client, staff.brandId, branchId, sessionId);
+    if (!session) throw new ApiError('not_found', 'Table session not found');
+    if (session.status !== 'open') {
+      throw new ApiError('invalid_transition', 'This table session is already closed');
+    }
+    if ((await repository.countPendingOrdersForTable(client, staff.brandId, branchId, session.tableId)) > 0) {
+      throw new ApiError('pending_orders_exist', 'Accept or reject pending orders first');
+    }
+
+    const subtotalMinor = await repository.sessionSubtotalMinor(client, session.id);
+    const alreadyPaid = await repository.paidSubtotalMinor(client, session.id);
+    const remainingSubtotal = Math.max(0, subtotalMinor - alreadyPaid);
+
+    let totalMinor: number;
+    let closeReason: 'paid' | 'no_payment' | 'abandoned';
+    let externalReceiptRef: string | null = null;
+    let payment: { method: PaymentMethod; subtotalMinor: number; taxMinor: number; amountMinor: number } | null = null;
+
+    if ('method' in input) {
+      const rules = await repository.listBranchTaxRules(client, branchId);
+      const rateBps = rules.find((rule) => rule.paymentMethod === input.method)?.rateBps ?? 0;
+      const taxMinor = taxMinorFor(remainingSubtotal, rateBps);
+      const amountMinor = remainingSubtotal + taxMinor;
+      if (input.amountMinor !== amountMinor) {
+        throw new ApiError('amount_mismatch', 'The total changed, check the bill and try again');
+      }
+      if (remainingSubtotal > 0) {
+        await repository.insertPayment(client, {
+          brandId: staff.brandId,
+          branchId,
+          sessionId: session.id,
+          method: input.method,
+          subtotalMinor: remainingSubtotal,
+          taxMinor,
+          amountMinor,
+          recordedBy: staff.userId,
+        });
+        payment = { method: input.method, subtotalMinor: remainingSubtotal, taxMinor, amountMinor };
+        await writeAudit(client, {
+          brandId: staff.brandId,
+          branchId,
+          actorType: 'staff',
+          actorId: staff.userId,
+          action: 'payment.recorded',
+          entityType: 'table_session',
+          entityId: session.id,
+          meta: { ...payment, externalReceiptRef: input.externalReceiptRef ?? null },
+        });
+      }
+      closeReason = 'paid';
+      externalReceiptRef = input.externalReceiptRef ?? null;
+      totalMinor = await repository.paidAmountMinor(client, session.id);
+    } else {
+      closeReason = input.reason;
+      totalMinor = subtotalMinor;
+    }
+
+    await repository.settleSessionOrders(client, session.id);
+    const closedAt = await repository.closeTableSession(client, {
+      sessionId: session.id,
+      closedBy: staff.userId,
+      totalMinor,
+      closeReason,
+      externalReceiptRef,
+    });
+    const revokedDeviceSessionIds = await repository.revokeTableDevices(
+      client,
+      staff.brandId,
+      branchId,
+      session.tableId,
+    );
+    await writeAudit(client, {
+      brandId: staff.brandId,
+      branchId,
+      actorType: 'staff',
+      actorId: staff.userId,
+      action: 'table_session.closed',
+      entityType: 'table_session',
+      entityId: session.id,
+      meta: {
+        tableId: session.tableId,
+        closeReason,
+        totalMinor,
+        note: 'note' in input ? input.note : null,
+        externalReceiptRef,
+        revokedDeviceSessionIds,
+      },
+    });
+    return { session, closedAt, revokedDeviceSessionIds, totalMinor, closeReason };
+  });
+
+  notifyBranch(branchId, 'table.updated', { tableId: result.session.tableId });
+  for (const deviceSessionId of result.revokedDeviceSessionIds) {
+    notifyDevice(deviceSessionId, 'session.revoked', { reason: 'table_closed' });
+  }
+  return {
+    sessionId: result.session.id,
+    totalMinor: result.totalMinor,
+    closeReason: result.closeReason,
+    closedAt: result.closedAt.toISOString(),
+  };
+}
+
+export async function reopenTable(
+  staff: StaffContext,
+  branchId: string,
+  sessionId: string,
+): Promise<{ sessionId: string }> {
+  if (staff.role !== 'owner' && staff.role !== 'manager') {
+    throw new ApiError('forbidden', 'Only a manager or owner can reopen a table');
+  }
+
+  const session = await withTransaction(async (client) => {
+    const row = await repository.lockTableSession(client, staff.brandId, branchId, sessionId);
+    if (!row) throw new ApiError('not_found', 'Table session not found');
+    if (row.status !== 'closed') {
+      throw new ApiError('invalid_transition', 'This table session is already open');
+    }
+    if (!row.closedAt || Date.now() - row.closedAt.getTime() > row.reopenWindowMin * 60_000) {
+      throw new ApiError('reopen_window_passed', 'This table can no longer be reopened');
+    }
+    if (await repository.hasOtherOpenSession(client, row.tableId, row.id)) {
+      throw new ApiError('table_has_open_session', 'This table already has an open session');
+    }
+    await repository.reopenTableSession(client, row.id, staff.userId);
+    await writeAudit(client, {
+      brandId: staff.brandId,
+      branchId,
+      actorType: 'staff',
+      actorId: staff.userId,
+      action: 'table_session.reopened',
+      entityType: 'table_session',
+      entityId: row.id,
+      meta: { tableId: row.tableId },
+    });
+    return row;
+  });
+
+  notifyBranch(branchId, 'table.updated', { tableId: session.tableId });
+  return { sessionId: session.id };
+}
+
+export async function listRecentlyClosed(
+  staff: StaffContext,
+  branchId: string,
+): Promise<
+  {
+    id: string;
+    tableId: string;
+    tableLabel: string;
+    closedAt: string;
+    totalMinor: number;
+    closeReason: 'paid' | 'no_payment' | 'abandoned';
+    reopenable: boolean;
+  }[]
+> {
+  if (staff.role !== 'owner' && staff.role !== 'manager') {
+    throw new ApiError('forbidden', 'Only a manager or owner can see recently closed tables');
+  }
+  const rows = await repository.listRecentlyClosedSessions(staff.brandId, branchId);
+  return rows.map((row) => ({
+    id: row.id,
+    tableId: row.tableId,
+    tableLabel: row.tableLabel,
+    closedAt: row.closedAt.toISOString(),
+    totalMinor: Number(row.totalMinor),
+    closeReason: row.closeReason ?? 'paid',
+    reopenable: row.reopenable,
+  }));
+}
+
+export async function getOrderHistory(
+  staff: StaffContext,
+  branchId: string,
+  query: unknown,
+): Promise<OrderHistory> {
+  const filters = parse(orderHistoryQuerySchema, query);
+  const branch = await repository.findBranchOrdering(staff.brandId, branchId);
+  if (!branch) throw new ApiError('not_found', 'Branch not found');
+
+  const rows = await repository.listOrderHistory(staff.brandId, branchId, {
+    ...filters,
+    timezone: branch.timezone,
+    cutoffHour: branch.businessDayCutoffHour,
+  });
+  return {
+    orders: rows.map((row) => ({
+      id: row.id,
+      shortCode: row.shortCode,
+      status: row.status,
+      tableLabel: row.tableLabel,
+      deviceLabel: row.deviceLabel,
+      paymentPref: row.paymentPref,
+      totalMinor: Number(row.totalMinor),
+      createdAt: row.createdAt.toISOString(),
+      acceptedByName: row.acceptedByName,
+    })),
+    nextCursor: rows.length === 50 ? rows[rows.length - 1]!.id : null,
+  };
+}
+
+export async function getOrderDetailForStaff(
+  staff: StaffContext,
+  branchId: string,
+  orderId: string,
+): Promise<StaffOrderDetail> {
+  const row = await repository.findOrderDetailForStaff(staff.brandId, branchId, orderId);
+  if (!row) throw new ApiError('not_found', 'Order not found');
+  const order = (await repository.hydrate([row]))[0];
+  if (!order) throw new ApiError('not_found', 'Order not found');
+  const payments = row.tableSessionId
+    ? await repository.listSessionPayments(row.tableSessionId)
+    : [];
+  return {
+    ...order,
+    tableLabel: row.tableLabel,
+    deviceLabel: row.deviceLabel,
+    acceptedByName: row.acceptedByName,
+    rejectedByName: row.rejectedByName,
+    payments: payments.map((payment) => ({
+      method: payment.method,
+      subtotalMinor: Number(payment.subtotalMinor),
+      taxMinor: Number(payment.taxMinor),
+      amountMinor: Number(payment.amountMinor),
+      createdAt: payment.createdAt.toISOString(),
+    })),
+  };
+}
+
+/** 16.6: the business date shifts back by the cutoff hour in the branch timezone. */
+function businessDate(timezone: string, cutoffHour: number): string {
+  const shifted = new Date(Date.now() - cutoffHour * 3_600_000);
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(shifted);
+}
+
+export async function getTodayReport(
+  staff: StaffContext,
+  branchId: string,
+  date: string | undefined,
+): Promise<TodayReport> {
+  const branch = await repository.findBranchOrdering(staff.brandId, branchId);
+  if (!branch) throw new ApiError('not_found', 'Branch not found');
+  const reportDate = date ?? businessDate(branch.timezone, branch.businessDayCutoffHour);
+  const rows = await repository.loadTodayReport(
+    staff.brandId,
+    branchId,
+    reportDate,
+    branch.timezone,
+    branch.businessDayCutoffHour,
+  );
+  const billedMinor = Number(rows.billed.billed);
+  const ordersCount = rows.billed.count;
+  return {
+    businessDate: reportDate,
+    currency: branch.currency,
+    paidMinor: Number(rows.paid.paid),
+    taxCollectedMinor: Number(rows.paid.tax),
+    netPaidMinor: Number(rows.paid.net),
+    billedMinor,
+    voidedMinor: Number(rows.voided.voided),
+    ordersCount,
+    averageOrderMinor: ordersCount > 0 ? Math.floor(billedMinor / ordersCount) : 0,
+    unpaidCloses: { count: rows.unpaid.count, totalMinor: Number(rows.unpaid.total) },
+    topItems: rows.topItems.map((item) => ({
+      name: item.name,
+      quantity: item.quantity,
+      revenueMinor: Number(item.revenue),
+    })),
+    byMethod: rows.byMethod.map((method) => ({
+      method: method.method,
+      amountMinor: Number(method.amount),
+      taxMinor: Number(method.tax),
+      count: method.count,
+    })),
+  };
 }

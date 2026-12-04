@@ -1,4 +1,4 @@
-import type { OpeningHours } from '@brewmez/shared';
+import type { OpeningHours, TaxRule } from '@brewmez/shared';
 import type { PoolClient } from 'pg';
 import { pool } from '../../db/pool.js';
 
@@ -22,6 +22,7 @@ export interface TableRow {
   maxOrderTotalMinor: string;
   businessDayCutoffHour: number;
   openingHours: OpeningHours | null;
+  taxRules: TaxRule[];
 }
 
 export interface DeviceSessionRow extends TableRow {
@@ -43,7 +44,12 @@ const TABLE_FIELDS = `
   coalesce(bs.pending_order_ttl_min, 10) as "pendingOrderTtlMin",
   coalesce(bs.max_order_total_minor, 1000000) as "maxOrderTotalMinor",
   coalesce(bs.business_day_cutoff_hour, 4) as "businessDayCutoffHour",
-  bs.opening_hours as "openingHours"`;
+  bs.opening_hours as "openingHours",
+  coalesce((
+    select json_agg(json_build_object('paymentMethod', r.payment_method, 'rateBps', r.rate_bps)
+             order by r.payment_method)
+    from branch_tax_rules r where r.branch_id = br.id
+  ), '[]') as "taxRules"`;
 
 const ACTIVE_JOINS = `
   from dining_tables t

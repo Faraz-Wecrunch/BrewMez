@@ -1,8 +1,14 @@
-import type { Floor, FloorPendingOrder, Order, RejectOrderRequest } from '@brewmez/shared';
+import type {
+  Floor,
+  FloorPendingOrder,
+  Order,
+  RecentlyClosedSession,
+  RejectOrderRequest,
+} from '@brewmez/shared';
 import { formatMoney, REJECT_REASONS } from '@brewmez/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Alert, Button, Dialog, EmptyState, ErrorState, Loading, Section } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { useStaffEvents } from '../../lib/events';
@@ -27,8 +33,16 @@ function useFloor() {
 export function FloorPage() {
   const me = useMe();
   const online = useOnline();
+  const location = useLocation();
   const queryClient = useQueryClient();
   const { floor } = useFloor();
+  const isManager = me.data?.user.role === 'manager' || me.data?.user.role === 'owner';
+  const toast = (location.state as { toast?: string } | null)?.toast;
+  const recentlyClosed = useQuery({
+    queryKey: ['recently-closed'],
+    queryFn: () => api.get<RecentlyClosedSession[]>('/api/s/table-sessions/recent'),
+    enabled: isManager,
+  });
   const [rejecting, setRejecting] = useState<FloorPendingOrder | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
   const [reason, setReason] = useState<RejectOrderRequest['reason']>('table_empty');
@@ -100,6 +114,17 @@ export function FloorPage() {
     onError: (error) => setActionError(error),
   });
 
+  const reopen = useMutation({
+    mutationFn: (sessionId: string) =>
+      api.post<{ sessionId: string }>(`/api/s/table-sessions/${sessionId}/reopen`),
+    onSuccess: () => {
+      setActionError(null);
+      invalidate();
+      void queryClient.invalidateQueries({ queryKey: ['recently-closed'] });
+    },
+    onError: (error) => setActionError(error),
+  });
+
   if (me.isSuccess && me.data.user.role !== 'floor' && me.data.user.role !== 'manager' && me.data.user.role !== 'owner') {
     return <Alert tone="info">The floor screen is for floor, manager and owner. Open your station screen.</Alert>;
   }
@@ -109,11 +134,12 @@ export function FloorPage() {
   }
 
   const data = floor.data;
-  const busy = accept.isPending || reject.isPending || ordering.isPending || serving.isPending;
+  const busy = accept.isPending || reject.isPending || ordering.isPending || serving.isPending || reopen.isPending;
 
   return (
     <div className="space-y-4">
       {!online && <Alert tone="warning">You are offline. Actions are disabled.</Alert>}
+      {toast && <Alert tone="info">{toast}</Alert>}
       {Boolean(actionError) && <Alert tone="error">{errorMessage(actionError)}</Alert>}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -236,18 +262,23 @@ export function FloorPage() {
               <li
                 key={table.id}
                 className={`rounded-lg border p-3 ${
-                  table.state === 'ready'
-                    ? 'border-amber-400 bg-amber-50'
-                    : table.state === 'occupied'
-                      ? 'border-slate-300 bg-white'
-                      : 'border-slate-200 bg-slate-50'
+                  table.stale
+                    ? 'border-amber-500 bg-amber-50'
+                    : table.state === 'ready'
+                      ? 'border-amber-400 bg-amber-50'
+                      : table.state === 'occupied'
+                        ? 'border-slate-300 bg-white'
+                        : 'border-slate-200 bg-slate-50'
                 }`}
               >
-                <p className="font-semibold text-slate-900">{table.label}</p>
                 {table.state === 'empty' ? (
-                  <p className="text-xs text-slate-500">Empty</p>
-                ) : (
                   <>
+                    <p className="font-semibold text-slate-900">{table.label}</p>
+                    <p className="text-xs text-slate-500">Empty</p>
+                  </>
+                ) : (
+                  <Link to={`/staff/tables/${table.id}`} className="block">
+                    <p className="font-semibold text-slate-900">{table.label}</p>
                     <p className="text-xs text-slate-600 capitalize">{table.state}</p>
                     <p className="text-sm text-slate-800">
                       {formatMoney(table.runningTotalMinor, data.currency)}
@@ -256,13 +287,43 @@ export function FloorPage() {
                       {table.minutesOpen ?? 0} min open
                       {table.readyCount > 0 ? ` · ${table.readyCount} ready` : ''}
                     </p>
-                  </>
+                    {table.stale && (
+                      <p className="mt-1 text-xs font-medium text-amber-800">
+                        Open a long time, check this table
+                      </p>
+                    )}
+                  </Link>
                 )}
               </li>
             ))}
           </ul>
         )}
       </Section>
+
+      {isManager && recentlyClosed.data && recentlyClosed.data.length > 0 && (
+        <Section title="Recently closed" description="Last 30 minutes. Reopen inside the window.">
+          <ul className="divide-y divide-slate-100">
+            {recentlyClosed.data.map((session) => (
+              <li key={session.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <div>
+                  <p className="text-sm font-medium text-slate-900">Table {session.tableLabel}</p>
+                  <p className="text-xs text-slate-500">
+                    {formatMoney(session.totalMinor, data.currency)} · {session.closeReason.replace('_', ' ')}
+                  </p>
+                </div>
+                <Button
+                  variant="secondary"
+                  className="min-h-14"
+                  disabled={!online || busy || !session.reopenable}
+                  onClick={() => reopen.mutate(session.id)}
+                >
+                  {session.reopenable ? 'Reopen' : 'Reopen window passed'}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
 
       <Section title={`Ready to serve (${data.readyTickets.length})`}>
         {data.readyTickets.length === 0 ? (

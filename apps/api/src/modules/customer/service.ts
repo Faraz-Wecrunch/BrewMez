@@ -25,6 +25,7 @@ function sessionData(row: repository.TableRow | repository.DeviceSessionRow): De
       openingHours: row.openingHours,
       timeZone: row.timezone,
     }),
+    taxRules: row.taxRules,
   };
 }
 

@@ -206,6 +206,7 @@ describe('floor data (8.2)', () => {
         runningTotalMinor: 0,
         minutesOpen: null,
         readyCount: 0,
+        stale: false,
       },
     ]);
     expect(data.readyTickets).toEqual([]);

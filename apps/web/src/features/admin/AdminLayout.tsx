@@ -5,11 +5,13 @@ import { Button, Loading } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useMe } from '../../lib/session';
 
-// A1 (Today) and A8 (Audit) arrive with their own chunks.
+// A8 (Audit) arrives with its own chunk.
 const NAV = [
+  { to: '/admin/today', label: 'Today' },
   { to: '/admin/menu', label: 'Menu' },
   { to: '/admin/option-groups', label: 'Option groups' },
   { to: '/admin/tables', label: 'Tables' },
+  { to: '/admin/orders', label: 'Orders' },
   { to: '/admin/staff', label: 'Staff' },
   { to: '/admin/settings', label: 'Settings' },
 ];

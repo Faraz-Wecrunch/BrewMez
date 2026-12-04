@@ -18,3 +18,8 @@ export function formatMoney(minor: string | number | bigint, currency = 'PKR'): 
 
   return `${negative ? '-' : ''}${symbol}${grouped}${decimals}`;
 }
+
+/** 16.12 integer tax: add half then round down, so halves round up. */
+export function taxMinorFor(subtotalMinor: number, rateBps: number): number {
+  return Math.floor((subtotalMinor * rateBps + 5000) / 10000);
+}

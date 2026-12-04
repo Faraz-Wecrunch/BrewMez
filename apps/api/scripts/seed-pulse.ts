@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import type { StaffRole } from '@brewmez/shared';
 import type { PoolClient } from 'pg';
 import { pool } from '../src/db/pool.js';
 import { withTransaction } from '../src/db/tx.js';
@@ -235,6 +236,23 @@ const TAX_RATES = [
   { method: 'other', bps: 1600 },
 ] as const;
 
+/**
+ * The owner asked for one account per role and will edit them later. Temporary passwords are
+ * printed once at seed time and every account must change its password at first sign-in.
+ */
+const SEED_STAFF: readonly { role: StaffRole; email: string; name: string }[] = [
+  { role: 'manager', email: 'manager@pulse.local', name: 'Pulse Manager' },
+  { role: 'floor', email: 'floor@pulse.local', name: 'Pulse Floor' },
+  { role: 'bar', email: 'bar@pulse.local', name: 'Pulse Bar' },
+  { role: 'kitchen', email: 'kitchen@pulse.local', name: 'Pulse Kitchen' },
+];
+
+export interface CreatedStaff {
+  email: string;
+  role: StaffRole;
+  temporaryPassword: string;
+}
+
 export interface SeedPulseInput {
   ownerEmail?: string;
   ownerPassword?: string;
@@ -247,6 +265,7 @@ export interface SeedPulseResult {
   categories: number;
   items: number;
   createdOwner: boolean;
+  createdStaff: CreatedStaff[];
 }
 
 async function upsertBrand(client: PoolClient): Promise<string> {
@@ -314,6 +333,32 @@ async function seedOwner(
     [rows[0]!.id, brandId],
   );
   return true;
+}
+
+async function seedStaff(
+  client: PoolClient,
+  brandId: string,
+  input: { email: string; name: string; role: StaffRole },
+): Promise<CreatedStaff | null> {
+  const existing = await client.query('select 1 from users where lower(email) = lower($1)', [
+    input.email,
+  ]);
+  if ((existing.rowCount ?? 0) > 0) return null;
+
+  const temporaryPassword = randomBytes(12).toString('base64url');
+  const passwordHash = await hashPassword(temporaryPassword);
+  const { rows } = await client.query<{ id: string }>(
+    `insert into users (brand_id, email, name, password_hash, role, must_change_password)
+     values ($1, $2, $3, $4, $5, true) returning id`,
+    [brandId, input.email, input.name, passwordHash, input.role],
+  );
+  await client.query(
+    `insert into user_branches (user_id, branch_id)
+     select $1, id from branches where brand_id = $2 and active
+     on conflict do nothing`,
+    [rows[0]!.id, brandId],
+  );
+  return { email: input.email, role: input.role, temporaryPassword };
 }
 
 async function upsertCategory(
@@ -467,6 +512,12 @@ export async function seedPulse(input: SeedPulseInput = {}): Promise<SeedPulseRe
         })
       : false;
 
+    const createdStaff: CreatedStaff[] = [];
+    for (const staff of SEED_STAFF) {
+      const created = await seedStaff(client, brandId, staff);
+      if (created) createdStaff.push(created);
+    }
+
     const groupIds = new Map<string, string>();
     for (const [index, group] of OPTION_GROUPS.entries()) {
       const groupId = await upsertOptionGroup(client, brandId, group, index);
@@ -520,6 +571,7 @@ export async function seedPulse(input: SeedPulseInput = {}): Promise<SeedPulseRe
       categories: MENU.length,
       items: itemCount,
       createdOwner,
+      createdStaff,
     };
   });
 }
@@ -534,6 +586,15 @@ async function main(): Promise<void> {
     console.log('Created the owner account from OWNER_EMAIL; the first sign-in must change its password.');
   } else {
     console.log('Owner account already existed; its password was left unchanged.');
+  }
+  for (const staff of result.createdStaff) {
+    console.log(
+      `Created ${staff.role} ${staff.email} with temporary password ${staff.temporaryPassword}; ` +
+        'the first sign-in must change it.',
+    );
+  }
+  if (result.createdStaff.length === 0) {
+    console.log('Staff accounts already existed; their passwords were left unchanged.');
   }
 }
 
