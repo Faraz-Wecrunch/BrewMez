@@ -121,6 +121,7 @@ export function StaffLayout() {
           </>
         )}
         <StaffNav to={stationTo} label="Station" />
+        <StaffNav to="/staff/availability" label="Sold out" />
       </nav>
 
       {!soundOn && (

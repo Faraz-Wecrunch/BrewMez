@@ -84,6 +84,16 @@ export function FloorPage() {
     onError: (error) => setActionError(error),
   });
 
+  const serving = useMutation({
+    mutationFn: (id: string) =>
+      api.post<Order>(`/api/s/tickets/${id}/status`, { to: 'served' }),
+    onSuccess: async () => {
+      setActionError(null);
+      await queryClient.invalidateQueries({ queryKey: ['floor'] });
+    },
+    onError: (error) => setActionError(error),
+  });
+
   const ordering = useMutation({
     mutationFn: (enabled: boolean) => api.post<{ ok: true }>('/api/s/ordering', { enabled }),
     onSuccess: invalidate,
@@ -99,7 +109,7 @@ export function FloorPage() {
   }
 
   const data = floor.data;
-  const busy = accept.isPending || reject.isPending || ordering.isPending;
+  const busy = accept.isPending || reject.isPending || ordering.isPending || serving.isPending;
 
   return (
     <div className="space-y-4">
@@ -269,10 +279,9 @@ export function FloorPage() {
                   <span className="capitalize">{ticket.station}</span>
                 </span>
                 <Button
-                  variant="secondary"
-                  className="min-h-14"
-                  disabled
-                  title="Serving arrives with the stations chunk"
+                  className="min-h-14 bg-green-600 hover:bg-green-700"
+                  disabled={!online || busy}
+                  onClick={() => serving.mutate(ticket.id)}
                 >
                   Mark served
                 </Button>

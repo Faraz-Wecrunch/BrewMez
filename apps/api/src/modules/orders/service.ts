@@ -8,11 +8,14 @@ import type {
   RejectOrderRequest,
   StaffOrderRequest,
   Station,
+  StationTicket,
 } from '@brewmez/shared';
 import {
+  can,
   placeOrderRequestSchema,
   rejectOrderRequestSchema,
   staffOrderRequestSchema,
+  ticketStatusRequestSchema,
 } from '@brewmez/shared';
 import type { StaffContext } from '../../middleware/auth.js';
 import { audit, writeAudit } from '../../audit.js';
@@ -395,8 +398,122 @@ export async function getFloor(staff: StaffContext, branchId: string): Promise<F
   };
 }
 
-export async function getOrderForStaff(
+async function buildStationTickets(
+  rows: repository.StationTicketRow[],
+): Promise<StationTicket[]> {
+  const lines = await repository.listStationTicketLines([
+    ...new Set(rows.map((row) => row.orderId)),
+  ]);
+  return rows.map((row) => ({
+    id: row.id,
+    orderId: row.orderId,
+    shortCode: row.shortCode,
+    tableLabel: row.tableLabel,
+    station: row.station,
+    status: row.status,
+    createdAt: row.createdAt.toISOString(),
+    minutesWaiting: row.minutesWaiting,
+    items: lines
+      .filter((line) => line.orderId === row.orderId && line.station === row.station)
+      .map((line) => ({
+        id: line.id,
+        quantity: line.quantity,
+        itemName: line.itemName,
+        sizeName: line.sizeName,
+        note: line.note,
+        options: line.options,
+      })),
+  }));
+}
+
+/** 8.2: bar and kitchen are pinned to their own station; floor and up may pass either. */
+export async function listStationTickets(
   staff: StaffContext,
+  branchId: string,
+  station: Station | undefined,
+): Promise<StationTicket[]> {
+  const own = staff.role === 'bar' || staff.role === 'kitchen' ? staff.role : null;
+  const rows = await repository.listActiveStationTickets(
+    staff.brandId,
+    branchId,
+    own ?? station ?? null,
+  );
+  return buildStationTickets(rows);
+}
+
+const TICKET_RANK: Record<string, number> = {
+  new: 0,
+  preparing: 1,
+  ready: 2,
+  served: 3,
+};
+
+/** 7.4: forward steps only. Bar and kitchen move their own station; floor only serves. */
+function ticketMoveAllowed(
+  role: StaffContext['role'],
+  from: string,
+  to: 'preparing' | 'ready' | 'served',
+): boolean {
+  if (!(from in TICKET_RANK) || from === 'served' || from === 'cancelled') return false;
+  if (role === 'owner' || role === 'manager') return TICKET_RANK[to]! > TICKET_RANK[from]!;
+  if (role === 'bar' || role === 'kitchen') {
+    return (to === 'preparing' || to === 'ready') && TICKET_RANK[to]! > TICKET_RANK[from]!;
+  }
+  if (role === 'floor') return from === 'ready' && to === 'served';
+  return false;
+}
+
+export async function setTicketStatus(
+  staff: StaffContext,
+  branchId: string,
+  ticketId: string,
+  body: unknown,
+): Promise<StationTicket> {
+  const input = parse(ticketStatusRequestSchema, body);
+  const moved = await withTransaction(async (client) => {
+    const ticket = await repository.lockTicketForUpdate(
+      client,
+      staff.brandId,
+      branchId,
+      ticketId,
+    );
+    if (!ticket) throw new ApiError('not_found', 'Ticket not found');
+
+    const action = input.to === 'served' ? 'ticket.serve' : 'ticket.preparing_ready';
+    if (!can(staff.role, action)) {
+      throw new ApiError('forbidden', 'You do not have access to this action');
+    }
+    if ((staff.role === 'bar' || staff.role === 'kitchen') && ticket.station !== staff.role) {
+      throw new ApiError('forbidden', 'This ticket belongs to another station');
+    }
+    if (!ticketMoveAllowed(staff.role, ticket.status, input.to)) {
+      throw new ApiError('invalid_transition', 'This ticket cannot move to that state');
+    }
+
+    await repository.setTicketStatus(client, ticketId, input.to);
+    const completed =
+      input.to === 'served'
+        ? await repository.completeOrderIfAllTicketsDone(client, ticket.orderId)
+        : false;
+    return { ticket, completed };
+  });
+
+  notifyBranch(branchId, 'ticket.updated', {
+    ticketId,
+    orderId: moved.ticket.orderId,
+    station: moved.ticket.station,
+    status: input.to,
+  });
+  if (moved.completed) {
+    notifyOrder(branchId, moved.ticket.deviceSessionId, 'order.updated', moved.ticket.orderId, 'completed');
+  }
+
+  const row = await repository.findStationTicket(staff.brandId, branchId, ticketId);
+  if (!row) throw new Error('ticket vanished after status change');
+  return (await buildStationTickets([row]))[0]!;
+}
+
+export async function getOrderForStaff(  staff: StaffContext,
   branchId: string,
   orderId: string,
 ): Promise<Order> {

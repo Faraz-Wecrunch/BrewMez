@@ -14,6 +14,7 @@ import { customerRouter } from './modules/customer/routes.js';
 import { adminMenuRouter, availabilityRouter } from './modules/menu/routes.js';
 import { customerOrdersRouter } from './modules/orders/routes.js';
 import { staffOrdersRouter } from './modules/orders/staff-routes.js';
+import { ticketsRouter } from './modules/orders/tickets-routes.js';
 import { adminSettingsRouter } from './modules/settings/routes.js';
 import { adminStaffRouter } from './modules/staff/routes.js';
 import { adminTablesRouter } from './modules/tables/routes.js';
@@ -60,6 +61,7 @@ app.use('/api/a', adminStaffRouter);
 app.use('/api/a', adminSettingsRouter);
 app.use('/api/s', authenticate);
 app.use('/api/s', availabilityRouter);
+app.use('/api/s', ticketsRouter);
 app.use('/api/s', staffOrdersRouter);
 app.use('/api/s', staffEventsRouter);
 

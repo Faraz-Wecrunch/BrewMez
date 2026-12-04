@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
+import { STATIONS } from '../constants.js';
 import {
   addItemSizeRequestSchema,
   authSessionResponseSchema,
@@ -57,11 +58,15 @@ import {
   staffUserResponseSchema,
   staffUsersResponseSchema,
   staffUserSchema,
+  stationTicketResponseSchema,
+  stationTicketsResponseSchema,
+  stationTicketSchema,
   tableResponseSchema,
   tablesResponseSchema,
   tableSchema,
   taxRuleSchema,
   temporaryPasswordResponseSchema,
+  ticketStatusRequestSchema,
   updateBranchSettingsRequestSchema,
   updateCategoryRequestSchema,
   updateItemRequestSchema,
@@ -167,6 +172,16 @@ export function buildOpenApiDocument() {
   const staffOrderRequest = registry.register('StaffOrderRequest', staffOrderRequestSchema);
   const floor = registry.register('Floor', floorSchema);
   const floorResponse = registry.register('FloorResponse', floorResponseSchema);
+  const stationTicket = registry.register('StationTicket', stationTicketSchema);
+  const stationTicketsResponse = registry.register(
+    'StationTicketsResponse',
+    stationTicketsResponseSchema,
+  );
+  const stationTicketResponse = registry.register(
+    'StationTicketResponse',
+    stationTicketResponseSchema,
+  );
+  const ticketStatusRequest = registry.register('TicketStatusRequest', ticketStatusRequestSchema);
   const order = registry.register('Order', orderSchema);
   const orderResponse = registry.register('OrderResponse', orderResponseSchema);
   const ordersResponse = registry.register('OrdersResponse', ordersResponseSchema);
@@ -1007,6 +1022,98 @@ export function buildOpenApiDocument() {
         description: 'Everything the floor screen shows, from this staff member’s branch.',
         ...json(floor, { data: floorExample }),
       },
+      ...staffErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/s/tickets',
+    tags: ['staff stations'],
+    summary: 'Active tickets for a station',
+    description:
+      'Section 8.2 and S3: new, preparing and ready tickets with the station’s own lines. Bar and ' +
+      'kitchen default to their own station; floor, manager and owner may pass either station.',
+    security: [{ staffSession: [] }],
+    request: { query: z.object({ station: z.enum(STATIONS).optional() }) },
+    responses: {
+      200: {
+        description: 'Active tickets for the station, oldest order first.',
+        ...json(stationTicketsResponse, {
+          data: [
+            {
+              id: '9a0b1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d',
+              orderId: orderExample.id,
+              shortCode: orderExample.shortCode,
+              tableLabel: 'T1',
+              station: 'bar',
+              status: 'new',
+              createdAt: orderExample.createdAt,
+              minutesWaiting: 3,
+              items: [
+                {
+                  id: '0b1c2d3e-4f5a-4b6c-8d7e-8f9a0b1c2d3e',
+                  quantity: 1,
+                  itemName: 'Cappuccino',
+                  sizeName: 'Regular',
+                  note: null,
+                  options: ['Oat Milk'],
+                },
+              ],
+            },
+          ],
+        }),
+      },
+      ...staffErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/s/tickets/{id}/status',
+    tags: ['staff stations'],
+    summary: 'Move a ticket forward',
+    description:
+      'Section 7.4: new to preparing to ready to served, and new straight to ready. No backward ' +
+      'steps. Bar and kitchen move their own station, floor marks served, manager and owner may ' +
+      'skip forward. Serving the last open ticket completes the order and publishes order.updated.',
+    security: [{ staffSession: [] }],
+    request: {
+      body: { content: { 'application/json': { schema: ticketStatusRequest } } },
+    },
+    responses: {
+      200: {
+        description: 'Ticket after the transition.',
+        ...json(stationTicketResponse, {
+          data: {
+            id: '9a0b1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d',
+            orderId: orderExample.id,
+            shortCode: orderExample.shortCode,
+            tableLabel: 'T1',
+            station: 'bar',
+            status: 'preparing',
+            createdAt: orderExample.createdAt,
+            minutesWaiting: 3,
+            items: [
+              {
+                id: '0b1c2d3e-4f5a-4b6c-8d7e-8f9a0b1c2d3e',
+                quantity: 1,
+                itemName: 'Cappuccino',
+                sizeName: 'Regular',
+                note: null,
+                options: ['Oat Milk'],
+              },
+            ],
+          },
+        }),
+      },
+      400: errorResponse('Body failed validation.', 'validation_failed', 'Invalid request'),
+      404: errorResponse('No such ticket in this branch.', 'not_found', 'Ticket not found'),
+      409: errorResponse(
+        'The ticket is not earlier in the chain than the requested state.',
+        'invalid_transition',
+        'This ticket cannot move to that state',
+      ),
       ...staffErrors,
     },
   });

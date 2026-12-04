@@ -58,7 +58,11 @@ const EVENT_NAMES = [
 ] as const;
 
 export function useStaffEvents(): { unstable: boolean } {
-  return useEvents('/api/s/events', [['floor'], ['staff-order'], ['staff-menu']], true);
+  return useEvents(
+    '/api/s/events',
+    [['floor'], ['staff-order'], ['staff-menu'], ['station-tickets'], ['availability']],
+    true,
+  );
 }
 
 export function useCustomerEvents(enabled: boolean): { unstable: boolean } {

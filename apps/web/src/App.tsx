@@ -13,6 +13,7 @@ import { EntryPage } from './features/customer/EntryPage';
 import { OrderDetailPage, OrdersPage } from './features/customer/OrdersPage';
 import { ScanScreen } from './features/customer/ScanScreen';
 import { FloorPage } from './features/staff/FloorPage';
+import { AvailabilityPage } from './features/staff/AvailabilityPanel';
 import { NewOrderPage } from './features/staff/NewOrderPage';
 import { StaffLayout } from './features/staff/StaffLayout';
 import { StaffLoginPage } from './features/staff/StaffLoginPage';
@@ -55,6 +56,7 @@ export function App() {
         <Route index element={<Navigate to="floor" replace />} />
         <Route path="floor" element={<FloorPage />} />
         <Route path="new-order" element={<NewOrderPage />} />
+        <Route path="availability" element={<AvailabilityPage />} />
         <Route path="bar" element={<StationPage />} />
         <Route path="kitchen" element={<StationPage />} />
       </Route>

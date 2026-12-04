@@ -471,8 +471,40 @@ export const floorSchema = z.object({
 
 export const floorResponseSchema = z.object({ data: floorSchema });
 
+// Stations (7.4, 8.2, screen S3)
+export const ticketStatusRequestSchema = z
+  .object({ to: z.enum(['preparing', 'ready', 'served']) })
+  .strict();
+
+export const stationTicketLineSchema = z.object({
+  id: z.uuid(),
+  quantity: z.number().int(),
+  itemName: z.string(),
+  sizeName: z.string(),
+  note: z.string().nullable(),
+  options: z.array(z.string()),
+});
+
+export const stationTicketSchema = z.object({
+  id: z.uuid(),
+  orderId: z.uuid(),
+  shortCode: z.string(),
+  tableLabel: z.string(),
+  station: z.enum(STATIONS),
+  status: z.enum(TICKET_STATUSES),
+  createdAt: z.string(),
+  minutesWaiting: z.number().int(),
+  items: z.array(stationTicketLineSchema),
+});
+
+export const stationTicketsResponseSchema = z.object({ data: z.array(stationTicketSchema) });
+export const stationTicketResponseSchema = z.object({ data: stationTicketSchema });
+
 export type RejectOrderRequest = z.infer<typeof rejectOrderRequestSchema>;
 export type OrderingRequest = z.infer<typeof orderingRequestSchema>;
+export type TicketStatusRequest = z.infer<typeof ticketStatusRequestSchema>;
+export type StationTicket = z.infer<typeof stationTicketSchema>;
+export type StationTicketLine = z.infer<typeof stationTicketLineSchema>;
 export type StaffOrderRequest = z.infer<typeof staffOrderRequestSchema>;
 export type FloorPendingOrder = z.infer<typeof floorPendingOrderSchema>;
 export type FloorTable = z.infer<typeof floorTableSchema>;

@@ -656,6 +656,150 @@ export async function listReadyTickets(
   return rows;
 }
 
+// ---------------------------------------------------------------------------
+// Station screens (7.4, 8.2, screen S3)
+// ---------------------------------------------------------------------------
+
+const STATION_TICKET_FIELDS = `
+  tk.id, tk.order_id as "orderId", o.short_code as "shortCode",
+  coalesce(t.label, '') as "tableLabel", tk.station, tk.status,
+  o.created_at as "createdAt",
+  floor(extract(epoch from (now() - o.created_at)) / 60)::int as "minutesWaiting"`;
+
+export interface StationTicketRow {
+  id: string;
+  orderId: string;
+  shortCode: string;
+  tableLabel: string;
+  station: Station;
+  status: Order['tickets'][number]['status'];
+  createdAt: Date;
+  minutesWaiting: number;
+}
+
+export interface StationTicketLineRow {
+  id: string;
+  orderId: string;
+  station: Station;
+  quantity: number;
+  itemName: string;
+  sizeName: string;
+  note: string | null;
+  options: string[];
+}
+
+export async function listActiveStationTickets(
+  brandId: string,
+  branchId: string,
+  station: Station | null,
+): Promise<StationTicketRow[]> {
+  const { rows } = await pool.query<StationTicketRow>(
+    `select ${STATION_TICKET_FIELDS}
+     from order_tickets tk
+     join orders o on o.id = tk.order_id
+     join dining_tables t on t.id = o.table_id
+     where tk.brand_id = $1 and tk.branch_id = $2
+       and tk.status in ('new', 'preparing', 'ready')
+       and ($3::text is null or tk.station = $3)
+     order by o.created_at, tk.station`,
+    [brandId, branchId, station],
+  );
+  return rows;
+}
+
+export async function findStationTicket(
+  brandId: string,
+  branchId: string,
+  ticketId: string,
+): Promise<StationTicketRow | null> {
+  const { rows } = await pool.query<StationTicketRow>(
+    `select ${STATION_TICKET_FIELDS}
+     from order_tickets tk
+     join orders o on o.id = tk.order_id
+     join dining_tables t on t.id = o.table_id
+     where tk.id = $1 and tk.brand_id = $2 and tk.branch_id = $3`,
+    [ticketId, brandId, branchId],
+  );
+  return rows[0] ?? null;
+}
+
+export async function listStationTicketLines(
+  orderIds: string[],
+): Promise<StationTicketLineRow[]> {
+  if (orderIds.length === 0) return [];
+  const { rows } = await pool.query<StationTicketLineRow>(
+    `select oi.id, oi.order_id as "orderId", oi.station, oi.quantity,
+       oi.item_name as "itemName", oi.size_name as "sizeName", oi.note,
+       coalesce(array_agg(oio.option_name order by oio.id)
+         filter (where oio.id is not null), '{}') as options
+     from order_items oi
+     left join order_item_options oio on oio.order_item_id = oi.id
+     where oi.order_id = any($1) and oi.voided_at is null
+     group by oi.id
+     order by oi.id`,
+    [orderIds],
+  );
+  return rows;
+}
+
+export interface LockedTicketRow {
+  id: string;
+  orderId: string;
+  station: Station;
+  status: Order['tickets'][number]['status'];
+  deviceSessionId: string | null;
+}
+
+export async function lockTicketForUpdate(
+  client: PoolClient,
+  brandId: string,
+  branchId: string,
+  ticketId: string,
+): Promise<LockedTicketRow | null> {
+  const { rows } = await client.query<LockedTicketRow>(
+    `select tk.id, tk.order_id as "orderId", tk.station, tk.status,
+       o.device_session_id as "deviceSessionId"
+     from order_tickets tk
+     join orders o on o.id = tk.order_id
+     where tk.id = $1 and tk.brand_id = $2 and tk.branch_id = $3
+     for update of tk`,
+    [ticketId, brandId, branchId],
+  );
+  return rows[0] ?? null;
+}
+
+export async function setTicketStatus(
+  client: PoolClient,
+  ticketId: string,
+  status: 'preparing' | 'ready' | 'served',
+): Promise<void> {
+  await client.query(
+    `update order_tickets set status = $2,
+       preparing_at = case when $2 = 'preparing' then now() else preparing_at end,
+       ready_at = case when $2 = 'ready' then now() else ready_at end,
+       served_at = case when $2 = 'served' then now() else served_at end
+     where id = $1`,
+    [ticketId, status],
+  );
+}
+
+/** 7.4: an accepted order becomes completed when every ticket is served or cancelled. */
+export async function completeOrderIfAllTicketsDone(
+  client: PoolClient,
+  orderId: string,
+): Promise<boolean> {
+  const { rowCount } = await client.query(
+    `update orders set status = 'completed', completed_at = now()
+     where id = $1 and status = 'accepted'
+       and not exists (
+         select 1 from order_tickets
+         where order_id = $1 and status not in ('served', 'cancelled')
+       )`,
+    [orderId],
+  );
+  return (rowCount ?? 0) > 0;
+}
+
 export async function findBranchOrdering(
   brandId: string,
   branchId: string,

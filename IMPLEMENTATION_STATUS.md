@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-03 · Current chunk: 7 complete · Next: 8 (stations and serving)
+Last updated: 2026-12-04 · Current chunk: 8 complete · Next: 9 (billing)
 
 ## Done
 
@@ -277,12 +277,47 @@ Last updated: 2026-12-03 · Current chunk: 7 complete · Next: 8 (stations and s
 - No migration was needed. `npm run typecheck`, `npm test`, `npm run openapi:check` and
   `npm run web:build` all pass.
 
-## Next: chunk 8 (stations and serving)
+### Chunk 8 — stations and serving
 
-Tickets API, screens S3 (bar and kitchen), served from the floor and the C5 progress strip. Load
-7.4, 8.2, 10.2. Chunk 7 created the tickets and publishes `ticket.updated`; the status transitions
-themselves are this chunk. The floor's Mark served button is deliberately disabled until then, and
-`/staff/bar` and `/staff/kitchen` are placeholders.
+- `GET /api/s/tickets?station=bar|kitchen` returns the active tickets (new, preparing, ready) with
+  the station's own lines: quantity, item name, size, bold options and the line note, plus table
+  label, short code, order age in minutes and status. Bar and kitchen are pinned to their own
+  station; floor, manager and owner may pass either or omit it for both.
+- `POST /api/s/tickets/:id/status` with `to` (preparing, ready, served) runs in one transaction with
+  the ticket row locked. It enforces the 7.4 chain: new to preparing to ready to served, plus new
+  straight to ready; no backward or repeated steps (`409 invalid_transition`). Bar and kitchen hold
+  `ticket.preparing_ready` and only touch their own station; floor holds `ticket.serve` and only
+  serves a ready ticket; manager and owner may skip forward. Serving the last open ticket marks an
+  accepted order completed in the same transaction; `ticket.updated` is published after commit and
+  `order.updated` (completed) on the device channel when that happens.
+- The ticket routes live in their own router mounted before `staffOrdersRouter`, because that
+  router's floor-only `order.accept_reject` middleware would otherwise reject bar and kitchen. A
+  `requireAnyPermission` helper accepts either ticket action and the service decides the move.
+- S3 `/staff/bar` and `/staff/kitchen`: three columns (New, Preparing, Ready), ticket cards with
+  table label, minutes waiting (amber from 5, red from 10), station lines with options in bold and
+  highlighted line notes, and one-tap Start and Ready. New tickets play the chime once sound is
+  unlocked. Bar and kitchen route to their own station even on the other URL. Manager and owner can
+  use either screen.
+- S5 is reachable as the Sold out drawer on S3 and as `/staff/availability`: searchable items grouped
+  by category and options grouped by group, each with an availability switch on the existing
+  chunk 3 API. The spec's "who changed it last" line is not shown (see decision 48).
+- S2's Mark served is enabled and calls the same ticket endpoint; Zone C and the table grid refresh
+  from events. C5's per-station progress strip (built in chunk 6) now moves through Received,
+  Preparing, Ready, Served as tickets advance, and a completed order shows Served with the total.
+- Tests: 134 API (up from 130) and 27 shared. `tickets.test.ts` proves station scoping and forced
+  own-station reads, new→preparing→ready→served, new→ready, order completion on the last served
+  ticket, cross-role and cross-station refusals, backward/repeated moves, bad bodies and unknown
+  ids. The cross-tenant harness now also probes ticket reads and a foreign status write.
+- No migration was needed; 005 already has `order_tickets` with its statuses, timestamps and the
+  one-ticket-per-station constraint. `npm run typecheck`, `npm test`, `npm run openapi:check` and
+  `npm run web:build` all pass.
+
+## Next: chunk 9 (billing)
+
+S4, void, close table, revoke sessions, bill endpoint and C6, A1 Today. Done when: closing a table
+revokes sessions, the bill visibility rule is tested, Today matches the paid total. Load 7.5, 8.2,
+10.1, 10.2, 10.3. Ticket transitions now exist, so S4's "mark every ticket served" close step can
+use them, and the floor and station screens are live.
 
 The CI pipeline itself (install, typecheck, tests, audit, secret scan) is section 12, built with
 chunk 10; `npm test` and `npm run openapi:check` are already the commands it will call.
@@ -422,6 +457,20 @@ chunk 10; `npm test` and `npm run openapi:check` are already the commands it wil
 46. **`reject_reason` stores the reason key only** (`table_empty`, `item_unavailable`,
     `duplicate_order`, `other`); the free-text note goes to the audit row. C5 already maps the key
     through `REJECT_REASONS`.
+47. **Station routes sit in their own router mounted before `staffOrdersRouter`.** That router's
+    `requirePermission('order.accept_reject')` would otherwise reject bar and kitchen for every
+    `/api/s` path. The new `requireAnyPermission` helper accepts `ticket.preparing_ready` or
+    `ticket.serve`; the service then checks the exact state change.
+48. **S5's "who changed it last" is not shown.** `branch_item_availability` and
+    `branch_option_availability` store only the boolean and the actor is buried in `audit_log`;
+    adding a `changed_by` column is a migration with no pilot value yet. Upgrade with the audit
+    screen or when the pilot asks.
+49. **Ticket transitions require ready before served for the floor**, and bar/kitchen may go new
+    straight to ready per 7.4. Manager and owner may skip forward through the chain. Repeating the
+    current state is `409 invalid_transition`, not a silent no-op.
+50. **Ticket moves are not audited.** The R1 audit list in section 6 does not name any ticket action;
+    the order's completed status and the published events carry the outcome. Add
+    `ticket.prepared`/`ticket.served` rows if the pilot wants a per-station history.
 
 ## Open questions
 
@@ -455,6 +504,7 @@ Each file is one transaction; revert in reverse order and only with the pilot st
 - Chunk 6 added no migration; order placement uses the existing 005/007 tables.
 - Chunk 7 added no migration; it uses `table_sessions`, `order_tickets`, `branch_order_counters`,
   `branches.ordering_enabled` and the existing indexes.
+- Chunk 8 added no migration; ticket statuses and timestamps were already in 005.
 
 ## Environment notes
 
@@ -496,7 +546,7 @@ D:\Work\BrewMez\
                           service.ts  routes.ts
           modules\customer\  session.ts  session-limiter.ts  device-limit.ts  ordering.ts
                              ordering.test.ts  repository.ts  service.ts  routes.ts
-          modules\orders\  repository.ts  service.ts  routes.ts  staff-routes.ts  expiry.ts
+          modules\orders\  repository.ts  service.ts  routes.ts  staff-routes.ts  tickets-routes.ts  expiry.ts
           modules\menu\  repository.ts  service.ts  routes.ts
           modules\tables\  repository.ts  service.ts  routes.ts
           modules\staff\  repository.ts  service.ts  routes.ts
@@ -505,6 +555,7 @@ D:\Work\BrewMez\
            auth.test.ts  menu.test.ts  seed.test.ts  permissions.test.ts  tenancy.test.ts
            scripts.test.ts  constraints.test.ts  health.test.ts  tables.test.ts
            staff.test.ts  settings.test.ts  customer.test.ts  orders.test.ts  floor.test.ts
+           tickets.test.ts
   apps\web\
     package.json  tsconfig.json  vite.config.ts  index.html
     src\  main.tsx  App.tsx  styles.css
@@ -521,5 +572,5 @@ D:\Work\BrewMez\
                              CartBar.tsx  CartPage.tsx  OrdersPage.tsx  ScanScreen.tsx
                              store.ts
           features\staff\  StaffLayout.tsx  StaffLoginPage.tsx  FloorPage.tsx
-                            NewOrderPage.tsx  StationPage.tsx
+                            NewOrderPage.tsx  StationPage.tsx  AvailabilityPanel.tsx
 ```

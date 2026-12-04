@@ -222,6 +222,25 @@ describe('tenant isolation', () => {
       .set(CSRF_HEADERS);
     expect(foreignAccept.status).toBe(404);
 
+    // Tickets belong to the branch that accepted the order.
+    const acceptedHere = await first.agent
+      .post(`/api/s/orders/${orderId}/accept`)
+      .set(CSRF_HEADERS);
+    expect(acceptedHere.status).toBe(200);
+    const firstTickets = await first.agent.get('/api/s/tickets');
+    const ticketId = firstTickets.body.data[0]?.id as string | undefined;
+    expect(ticketId).toBeTruthy();
+
+    expect((await second.agent.get('/api/s/tickets')).body.data).toEqual([]);
+    expect(
+      (
+        await second.agent
+          .post(`/api/s/tickets/${ticketId}/status`)
+          .set(CSRF_HEADERS)
+          .send({ to: 'served' })
+      ).status,
+    ).toBe(404);
+
     const foreignStaffOrder = await second.agent
       .post('/api/s/orders')
       .set(CSRF_HEADERS)

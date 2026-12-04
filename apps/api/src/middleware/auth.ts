@@ -68,6 +68,18 @@ export function requirePermission(action: Action): RequestHandler {
   };
 }
 
+/** For routes shared by roles that hold different actions (e.g. stations and serving). */
+export function requireAnyPermission(...actions: Action[]): RequestHandler {
+  return (req, _res, next) => {
+    const staff = req.staff;
+    if (!staff) return next(new ApiError('unauthorized', 'Sign in required'));
+    if (!actions.some((action) => can(staff.role, action))) {
+      return next(new ApiError('forbidden', 'You do not have access to this action'));
+    }
+    next();
+  };
+}
+
 /** Apply after authenticate on every staff route except change-password, me and logout. */
 export const rejectPasswordChangePending: RequestHandler = (req, _res, next) => {
   if (req.staff?.mustChangePassword) {

@@ -2939,6 +2939,324 @@
           "data"
         ]
       },
+      "StationTicket": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "shortCode": {
+            "type": "string"
+          },
+          "tableLabel": {
+            "type": "string"
+          },
+          "station": {
+            "type": "string",
+            "enum": [
+              "bar",
+              "kitchen"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "preparing",
+              "ready",
+              "served",
+              "cancelled"
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "minutesWaiting": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "quantity": {
+                  "type": "integer"
+                },
+                "itemName": {
+                  "type": "string"
+                },
+                "sizeName": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "quantity",
+                "itemName",
+                "sizeName",
+                "note",
+                "options"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "shortCode",
+          "tableLabel",
+          "station",
+          "status",
+          "createdAt",
+          "minutesWaiting",
+          "items"
+        ]
+      },
+      "StationTicketsResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "orderId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "shortCode": {
+                  "type": "string"
+                },
+                "tableLabel": {
+                  "type": "string"
+                },
+                "station": {
+                  "type": "string",
+                  "enum": [
+                    "bar",
+                    "kitchen"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "new",
+                    "preparing",
+                    "ready",
+                    "served",
+                    "cancelled"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "minutesWaiting": {
+                  "type": "integer"
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "quantity": {
+                        "type": "integer"
+                      },
+                      "itemName": {
+                        "type": "string"
+                      },
+                      "sizeName": {
+                        "type": "string"
+                      },
+                      "note": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "options": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "quantity",
+                      "itemName",
+                      "sizeName",
+                      "note",
+                      "options"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "orderId",
+                "shortCode",
+                "tableLabel",
+                "station",
+                "status",
+                "createdAt",
+                "minutesWaiting",
+                "items"
+              ]
+            }
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "StationTicketResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "orderId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "shortCode": {
+                "type": "string"
+              },
+              "tableLabel": {
+                "type": "string"
+              },
+              "station": {
+                "type": "string",
+                "enum": [
+                  "bar",
+                  "kitchen"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "new",
+                  "preparing",
+                  "ready",
+                  "served",
+                  "cancelled"
+                ]
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "minutesWaiting": {
+                "type": "integer"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "quantity": {
+                      "type": "integer"
+                    },
+                    "itemName": {
+                      "type": "string"
+                    },
+                    "sizeName": {
+                      "type": "string"
+                    },
+                    "note": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "options": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "quantity",
+                    "itemName",
+                    "sizeName",
+                    "note",
+                    "options"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "id",
+              "orderId",
+              "shortCode",
+              "tableLabel",
+              "station",
+              "status",
+              "createdAt",
+              "minutesWaiting",
+              "items"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "TicketStatusRequest": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "string",
+            "enum": [
+              "preparing",
+              "ready",
+              "served"
+            ]
+          }
+        },
+        "required": [
+          "to"
+        ],
+        "additionalProperties": false
+      },
       "Order": {
         "type": "object",
         "properties": {
@@ -7958,6 +8276,243 @@
                   "error": {
                     "code": "forbidden",
                     "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/s/tickets": {
+      "get": {
+        "tags": [
+          "staff stations"
+        ],
+        "summary": "Active tickets for a station",
+        "description": "Section 8.2 and S3: new, preparing and ready tickets with the station’s own lines. Bar and kitchen default to their own station; floor, manager and owner may pass either station.",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "bar",
+                "kitchen"
+              ]
+            },
+            "required": false,
+            "name": "station",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active tickets for the station, oldest order first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "id": "9a0b1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d",
+                      "orderId": "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+                      "shortCode": "#42",
+                      "tableLabel": "T1",
+                      "station": "bar",
+                      "status": "new",
+                      "createdAt": "2026-12-03T07:12:00.000Z",
+                      "minutesWaiting": 3,
+                      "items": [
+                        {
+                          "id": "0b1c2d3e-4f5a-4b6c-8d7e-8f9a0b1c2d3e",
+                          "quantity": 1,
+                          "itemName": "Cappuccino",
+                          "sizeName": "Regular",
+                          "note": null,
+                          "options": [
+                            "Oat Milk"
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/StationTicketsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/s/tickets/{id}/status": {
+      "post": {
+        "tags": [
+          "staff stations"
+        ],
+        "summary": "Move a ticket forward",
+        "description": "Section 7.4: new to preparing to ready to served, and new straight to ready. No backward steps. Bar and kitchen move their own station, floor marks served, manager and owner may skip forward. Serving the last open ticket completes the order and publishes order.updated.",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketStatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ticket after the transition.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "id": "9a0b1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d",
+                    "orderId": "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+                    "shortCode": "#42",
+                    "tableLabel": "T1",
+                    "station": "bar",
+                    "status": "preparing",
+                    "createdAt": "2026-12-03T07:12:00.000Z",
+                    "minutesWaiting": 3,
+                    "items": [
+                      {
+                        "id": "0b1c2d3e-4f5a-4b6c-8d7e-8f9a0b1c2d3e",
+                        "quantity": 1,
+                        "itemName": "Cappuccino",
+                        "sizeName": "Regular",
+                        "note": null,
+                        "options": [
+                          "Oat Milk"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/StationTicketResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body failed validation.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_failed",
+                    "message": "Invalid request"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such ticket in this branch.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Ticket not found"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The ticket is not earlier in the chain than the requested state.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "invalid_transition",
+                    "message": "This ticket cannot move to that state"
                   }
                 },
                 "schema": {
