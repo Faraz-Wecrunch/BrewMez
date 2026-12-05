@@ -12,6 +12,9 @@
   "scripts": {
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
+    "rate-limits:check": "npm run rate-limits:check -w @brewmez/api",
+    "secret:scan": "node scripts/secret-scan.mjs",
+    "security:audit": "npm audit --omit=dev",
     "migrate": "npm run migrate -w @brewmez/api",
     "seed-pulse": "npm run seed-pulse -w @brewmez/api",
     "dev": "npm run dev -w @brewmez/api",

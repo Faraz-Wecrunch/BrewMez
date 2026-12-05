@@ -13,7 +13,7 @@ import { authRouter } from './modules/auth/routes.js';
 import { customerRouter } from './modules/customer/routes.js';
 import { adminMenuRouter, availabilityRouter } from './modules/menu/routes.js';
 import { customerOrdersRouter } from './modules/orders/routes.js';
-import { staffOrdersRouter } from './modules/orders/staff-routes.js';
+import { staffOrdersRouter, staffDevicesRouter } from './modules/orders/staff-routes.js';
 import { ticketsRouter } from './modules/orders/tickets-routes.js';
 import { adminReportsRouter } from './modules/reports/routes.js';
 import { adminSettingsRouter } from './modules/settings/routes.js';
@@ -65,6 +65,7 @@ app.use('/api/s', authenticate);
 app.use('/api/s', availabilityRouter);
 app.use('/api/s', ticketsRouter);
 app.use('/api/s', staffOrdersRouter);
+app.use('/api/s', staffDevicesRouter);
 app.use('/api/s', staffEventsRouter);
 
 app.use(notFound);

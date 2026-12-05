@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-04 · Current chunk: 9 complete · Next: 10 (abuse controls)
+Last updated: 2026-12-05 · Current chunk: 10 complete · Next: 11 (pilot readiness)
 
 ## Done
 
@@ -366,11 +366,72 @@ Last updated: 2026-12-04 · Current chunk: 9 complete · Next: 10 (abuse control
   and reopen columns, and the settings. `npm run typecheck`, `npm test`, `npm run openapi:check` and
   `npm run web:build` all pass.
 
-## Next: chunk 10 (abuse controls and security hardening)
+### Chunk 10 — abuse controls and security hardening
 
-Rate limiters, block device (S6), New device badge, helmet and CSP, cookie audit, authorization
-matrix tests, dependency and secret scans, plus the remaining 16.10 tests. Done when section 11.11 is
-fully ticked. Load 7.7, 11, 12.1.
+- **S6 block device.** `POST /api/s/devices/block` (`device.block`: owner, manager, floor) upserts
+  `blocked_devices` for the caller's branch with an optional reason and a 1 hour, 24 hour or 7 day
+  duration (default 24 hours). It revokes every live session of that client at the branch
+  (`revoked_reason = 'device_blocked'`), publishes `session.revoked`, and writes one `device.blocked`
+  audit row with the reason, duration, expiry and revoked session ids. A blocked device gets
+  `403 device_blocked` from the next `POST /c/session` (the existing `isDeviceBlocked` check).
+- **S6 screen.** Each pending card on S2 now has a Block device button (hidden for staff-entered
+  orders, which have no device). The dialog shows the device label and when it first appeared, takes
+  an optional reason and the duration, and refreshes the floor on success.
+- **Floor payload.** Pending orders now carry `clientDeviceId` and `deviceFirstSeenAt` (earliest
+  `device_sessions.created_at` for that client at the branch) alongside the chunk 7 `newDevice`
+  badge and `deviceLabel`. OpenAPI schema and regenerated contract include the new fields and the
+  block request.
+- **Rate limits and abuse alerts.** `npm run rate-limits:check` verifies every limiter without a
+  server: login 20 / 15 minutes per IP, session creates per branch + IP, device 60 requests/minute,
+  orders 5/hour, each returning a positive Retry-After, and the >30 sessions/minute branch alert.
+  API tests already prove the HTTP 429 + `Retry-After` path. `getFloor` logs a warn when more than
+  20 pending orders are open, and session creation logs a warn above 30 creates/minute for one
+  branch (11.5).
+- **Headers and cookies.** Helmet sets the 11.4 CSP (`default-src 'self'`, `frame-ancestors 'none'`),
+  HSTS, `no-referrer` and the default `nosniff`/frame protections; the existing header test covers
+  CSP, HSTS and referrer. A new test flips `PUBLIC_BASE_URL` to https and proves both `ss` and `ds`
+  become `Secure` (they are already HttpOnly, SameSite=Lax, with the right Paths).
+- **Authorization and tenancy.** `permissions.test.ts` now sweeps the whole 11.2 matrix through the
+  real `authenticate` + `requirePermission` middleware for every action × every staff role, with the
+  existing default-deny checks. The cross-tenant harness now blocks a device from the other branch
+  and proves the first branch's row and live session are untouched.
+- **Dependency and secret scans.** `react-router-dom` moved from ^6.30 to ^7.18.7 (existing v6
+  imports work unchanged), so `npm run security:audit` (`npm audit --omit=dev`) reports zero
+  production vulnerabilities. `npm run secret:scan` scans tracked files for private keys, common
+  token prefixes and tracked `.env` files and is clean. Dev-only vite/vitest/tinypool advisories
+  remain and are part of the chunk 11 dependency refresh.
+- **Logs.** pino removes `cookie`, `authorization` and `set-cookie`; request bodies are never
+  logged, so tokens and passwords do not reach the log.
+- The remaining 16.10 tests were already in place from chunks 5–9 (ordering pause/opening hours,
+  stale table, no-payment close, reopen, close after reopen, staff order, short codes, business
+  date, Today, change-password/forced change, reset-owner, OpenAPI sync); this chunk adds the
+  security rows above.
+- Tests: 151 API (up from 144) and 27 shared. No migration was needed; `blocked_devices` already
+  existed in 003.
+- `npm run typecheck`, `npm test`, `npm run openapi:check`, `npm run web:build`,
+  `npm run rate-limits:check`, `npm run secret:scan` and `npm run security:audit` all pass.
+
+### Section 11.11 pre-pilot checklist
+
+- [x] Cross-tenant test passes for every route — harness covers auth/session, menu, availability,
+      tables, staff, settings, device sessions, order accept/read/staff-order and block device.
+- [x] Authorization matrix test passes for every role and action — full 11.2 sweep, default deny.
+- [x] Cookies are httpOnly, Secure, SameSite=Lax in production — both cookies; Secure proven by test.
+- [x] CSP and HSTS headers present — helmet config plus header test.
+- [x] Rate limits verified with a script — `npm run rate-limits:check`, plus 429 tests.
+- [x] No secrets in the repository (secret scan clean) — `npm run secret:scan` (327 files).
+- [x] Logs contain no tokens or passwords — cookie/authorization/set-cookie redaction, no bodies.
+- [ ] Backups run and one restore tested — deploy-time step, owned by chunk 11.
+- [ ] Default owner password changed, seed credentials removed — seed reads `OWNER_PASSWORD` from
+      the environment and forces a change at first sign-in; the production password is set during
+      the chunk 11 deploy.
+
+## Next: chunk 11 (pilot readiness)
+
+Dockerfile, staging and production deploy, backups with a restore test, error tracking, load check,
+PWA manifest, Playwright flows, runbook, paper backup and staff training notes. Done when a full-day
+dry run with 3 phones and 2 tablets passes. Load 12, 13. The two unchecked 11.11 rows above are
+part of this chunk.
 
 ## Decisions that differ from the spec
 
@@ -541,6 +602,30 @@ fully ticked. Load 7.7, 11, 12.1.
 56. **Branches without tax rules pay 0 tax.** `branch_tax_rules` has no database default; the seed
     writes the four Pulse rates and A7 creates or updates rows. A new branch starts at zero until
     the owner saves its rules, which matches the spec's "leave branches.tax_rate_bps at 0" default.
+57. **S6 blocking always sets an expiry** (1, 24 or 168 hours; default 24). Re-blocking upserts on
+    `(branch_id, client_device_id)` and refreshes the reason and expiry. All live device sessions of
+    that client at the branch are revoked in the same transaction and the `device.blocked` audit row
+    records them. A block is branch-scoped, so the same phone can still use another branch.
+58. **The floor payload exposes `clientDeviceId` and `deviceFirstSeenAt`** for S6. First seen is the
+    earliest `device_sessions.created_at` for that client in the branch; staff-entered orders have
+    nulls and no Block device button. The existing `newDevice` flag and user-agent label are enough;
+    no new device columns.
+59. **Rate limiters stay in memory for R1** (decisions 15 and 30). `npm run rate-limits:check`
+    verifies the limits and Retry-After directly without a server; a shared store is still the
+    multi-instance upgrade path.
+60. **`react-router-dom` is 7.18.7** to clear the production audit (open-redirect and ReDoS
+    advisories). The app only uses v6-compatible imports and no SSR or `redirect()`, so the upgrade
+    changed no screen code. The remaining vite/vitest/tinypool advisories are dev-only and move to
+    the chunk 11 dependency refresh.
+61. **The secret scan is a repo script until CI exists.** `scripts/secret-scan.mjs` checks tracked
+    files for private keys, common token prefixes and tracked `.env` files; replace it with gitleaks
+    in the chunk 11 pipeline.
+62. **11.5 abuse alerts are warn logs for now**: more than 20 open pending orders on a floor fetch,
+    and more than 30 session creates per minute for one branch. Notification is a post-R1 ops task.
+63. **Spec contradiction resolved:** chunk 10 says "done when 11.11 is fully ticked", but 11.11
+    includes backups/restore and the production owner password, and section 14 puts backups in
+    chunk 11. Chunk 10 closes every code/runtime row; the two deploy-time rows stay open and are
+    carried into chunk 11.
 
 ## Owner answers (recorded 2026-12-04)
 
@@ -584,6 +669,8 @@ Each file is one transaction; revert in reverse order and only with the pilot st
 - Chunk 8 added no migration; ticket statuses and timestamps were already in 005.
 - Chunk 9 added no migration; billing, close/reopen, history and Today use the 005/007 tables and
   `branch_tax_rules`.
+- Chunk 10 added no migration; block device uses the existing `blocked_devices` and
+  `device_sessions` tables.
 
 ## Environment notes
 

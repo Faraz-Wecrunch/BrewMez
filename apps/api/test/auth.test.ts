@@ -3,10 +3,13 @@ import express from 'express';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { app } from '../src/app.js';
+import { config } from '../src/config.js';
 import { pool } from '../src/db/pool.js';
 import { errorHandler } from '../src/middleware/error.js';
 import { rejectPasswordChangePending, authenticate } from '../src/middleware/auth.js';
 import { resetLoginRateLimiter } from '../src/modules/auth/login-limiter.js';
+import { sessionCookieOptions } from '../src/modules/auth/session.js';
+import { deviceCookieOptions } from '../src/modules/customer/session.js';
 import {
   CSRF_HEADERS,
   createAuthUser,
@@ -55,6 +58,18 @@ describe('staff login', () => {
     expect(cookie).toContain('HttpOnly');
     expect(cookie).toContain('SameSite=Lax');
     expect(cookie).toContain('Path=/');
+  });
+
+  it('marks both cookies Secure when the public site is https (11.11)', () => {
+    const mutable = config as { publicBaseUrl: string };
+    const original = mutable.publicBaseUrl;
+    try {
+      mutable.publicBaseUrl = 'https://pulse.example';
+      expect(sessionCookieOptions()).toMatchObject({ httpOnly: true, secure: true, sameSite: 'lax' });
+      expect(deviceCookieOptions()).toMatchObject({ httpOnly: true, secure: true, sameSite: 'lax' });
+    } finally {
+      mutable.publicBaseUrl = original;
+    }
   });
 
   it('accepts a matching Referer when Origin is absent', async () => {

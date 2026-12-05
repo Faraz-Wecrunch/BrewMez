@@ -11,6 +11,7 @@ import {
   availabilityRequestSchema,
   availabilityResponseSchema,
   availabilityUpdateResponseSchema,
+  blockDeviceRequestSchema,
   branchSettingsResponseSchema,
   branchSettingsSchema,
   categoriesResponseSchema,
@@ -182,6 +183,7 @@ export function buildOpenApiDocument() {
   const staffOrderRequest = registry.register('StaffOrderRequest', staffOrderRequestSchema);
   const floor = registry.register('Floor', floorSchema);
   const floorResponse = registry.register('FloorResponse', floorResponseSchema);
+  const blockDeviceRequest = registry.register('BlockDeviceRequest', blockDeviceRequestSchema);
   const stationTicket = registry.register('StationTicket', stationTicketSchema);
   const stationTicketsResponse = registry.register(
     'StationTicketsResponse',
@@ -1040,6 +1042,8 @@ export function buildOpenApiDocument() {
     tableLabel: 'T4',
     deviceSessionId: '6d7e8f9a-0b1c-4d2e-8f3a-4b5c6d7e8f90',
     deviceLabel: 'Phone',
+    clientDeviceId: 'phone-abc12345',
+    deviceFirstSeenAt: '2026-12-03T07:15:00.000Z',
     newDevice: true,
     minutesWaiting: 2,
   };
@@ -1307,6 +1311,28 @@ export function buildOpenApiDocument() {
     responses: {
       200: {
         description: 'Ordering state saved.',
+        ...json(okResponse, { data: { ok: true } }),
+      },
+      400: errorResponse('Body failed validation.', 'validation_failed', 'Invalid request'),
+      ...staffErrors,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/s/devices/block',
+    tags: ['staff floor'],
+    summary: 'Block a customer device (S6)',
+    description:
+      'Section 7.7 and S6: writes blocked_devices for this branch and revokes every live session ' +
+      'of that client device. A blocked device gets 403 device_blocked on the next session create.',
+    security: [{ staffSession: [] }],
+    request: {
+      body: { content: { 'application/json': { schema: blockDeviceRequest } } },
+    },
+    responses: {
+      200: {
+        description: 'Device blocked and its sessions revoked.',
         ...json(okResponse, { data: { ok: true } }),
       },
       400: errorResponse('Body failed validation.', 'validation_failed', 'Invalid request'),

@@ -19,6 +19,7 @@ import type {
 } from '@brewmez/shared';
 import {
   can,
+  blockDeviceRequestSchema,
   closeTableRequestSchema,
   orderHistoryQuerySchema,
   PAYMENT_METHODS,
@@ -32,6 +33,7 @@ import {
 import type { StaffContext } from '../../middleware/auth.js';
 import { audit, writeAudit } from '../../audit.js';
 import { withTransaction } from '../../db/tx.js';
+import { logger } from '../../logger.js';
 import { ApiError } from '../../middleware/error.js';
 import { notifyBranch, notifyBranchDevices, notifyDevice } from '../../realtime/notify.js';
 import { parse } from '../../validation.js';
@@ -366,6 +368,10 @@ export async function getFloor(staff: StaffContext, branchId: string): Promise<F
     repository.listFloorTables(staff.brandId, branchId),
     repository.listReadyTickets(staff.brandId, branchId),
   ]);
+  // 11.5: a surge of pending orders is worth a warning in the log.
+  if (pendingRows.length > 20) {
+    logger.warn({ branchId, pending: pendingRows.length }, 'more than 20 pending orders open');
+  }
   const orders = await repository.hydrate(pendingRows);
 
   const rowsById = new Map(pendingRows.map((row) => [row.id, row]));
@@ -377,6 +383,10 @@ export async function getFloor(staff: StaffContext, branchId: string): Promise<F
       tableLabel: row.tableLabel,
       deviceSessionId: row.deviceSessionId,
       deviceLabel: row.deviceLabel,
+      clientDeviceId: row.clientDeviceId,
+      deviceFirstSeenAt: row.deviceFirstSeenAt
+        ? new Date(row.deviceFirstSeenAt).toISOString()
+        : null,
       newDevice: row.newDevice,
       minutesWaiting: row.minutesWaiting,
     };
@@ -413,6 +423,53 @@ export async function getFloor(staff: StaffContext, branchId: string): Promise<F
     tables,
     readyTickets,
   };
+}
+
+/** S6: block a customer device at this branch and kill its live sessions. */
+export async function blockDevice(
+  staff: StaffContext,
+  branchId: string,
+  body: unknown,
+): Promise<void> {
+  const input = parse(blockDeviceRequestSchema, body);
+  const durationHours = input.durationHours ?? 24;
+  const revokedDeviceSessionIds = await withTransaction(async (client) => {
+    const expiresAt = new Date(Date.now() + durationHours * 3_600_000);
+    await repository.upsertBlockedDevice(client, {
+      brandId: staff.brandId,
+      branchId,
+      clientDeviceId: input.clientDeviceId,
+      reason: input.reason ?? null,
+      blockedBy: staff.userId,
+      expiresAt,
+    });
+    const revoked = await repository.revokeClientDevices(
+      client,
+      staff.brandId,
+      branchId,
+      input.clientDeviceId,
+    );
+    await writeAudit(client, {
+      brandId: staff.brandId,
+      branchId,
+      actorType: 'staff',
+      actorId: staff.userId,
+      action: 'device.blocked',
+      entityType: 'device',
+      meta: {
+        clientDeviceId: input.clientDeviceId,
+        reason: input.reason ?? null,
+        durationHours,
+        expiresAt: expiresAt.toISOString(),
+        revokedDeviceSessionIds: revoked,
+      },
+    });
+    return revoked;
+  });
+
+  for (const deviceSessionId of revokedDeviceSessionIds) {
+    notifyDevice(deviceSessionId, 'session.revoked', { reason: 'device_blocked' });
+  }
 }
 
 async function buildStationTickets(

@@ -1,4 +1,5 @@
 import type {
+  BlockDeviceRequest,
   Floor,
   FloorPendingOrder,
   Order,
@@ -44,9 +45,12 @@ export function FloorPage() {
     enabled: isManager,
   });
   const [rejecting, setRejecting] = useState<FloorPendingOrder | null>(null);
+  const [blocking, setBlocking] = useState<FloorPendingOrder | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
   const [reason, setReason] = useState<RejectOrderRequest['reason']>('table_empty');
   const [note, setNote] = useState('');
+  const [blockReason, setBlockReason] = useState('');
+  const [blockDuration, setBlockDuration] = useState<1 | 24 | 168>(24);
   const [actionError, setActionError] = useState<unknown>(null);
   const [pauseConfirm, setPauseConfirm] = useState(false);
   const [flashing, setFlashing] = useState<Set<string>>(new Set());
@@ -98,6 +102,18 @@ export function FloorPage() {
     onError: (error) => setActionError(error),
   });
 
+  const block = useMutation({
+    mutationFn: (body: BlockDeviceRequest) => api.post<{ ok: true }>('/api/s/devices/block', body),
+    onSuccess: async () => {
+      setBlocking(null);
+      setBlockReason('');
+      setBlockDuration(24);
+      setActionError(null);
+      await queryClient.invalidateQueries({ queryKey: ['floor'] });
+    },
+    onError: (error) => setActionError(error),
+  });
+
   const serving = useMutation({
     mutationFn: (id: string) =>
       api.post<Order>(`/api/s/tickets/${id}/status`, { to: 'served' }),
@@ -134,7 +150,7 @@ export function FloorPage() {
   }
 
   const data = floor.data;
-  const busy = accept.isPending || reject.isPending || ordering.isPending || serving.isPending || reopen.isPending;
+  const busy = accept.isPending || reject.isPending || block.isPending || ordering.isPending || serving.isPending || reopen.isPending;
 
   return (
     <div className="space-y-4">
@@ -237,6 +253,20 @@ export function FloorPage() {
                       >
                         Reject
                       </Button>
+                      {order.clientDeviceId && (
+                        <Button
+                          variant="ghost"
+                          className="min-h-14 text-red-700"
+                          disabled={!online || busy}
+                          onClick={() => {
+                            setBlocking(order);
+                            setBlockReason('');
+                            setBlockDuration(24);
+                          }}
+                        >
+                          Block device
+                        </Button>
+                      )}
                       <Button
                         variant="ghost"
                         className="min-h-14"
@@ -429,6 +459,81 @@ export function FloorPage() {
           value={note}
           maxLength={200}
           onChange={(event) => setNote(event.target.value)}
+          className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+        />
+      </Dialog>
+
+      <Dialog
+        open={Boolean(blocking)}
+        title={blocking ? `Block ${blocking.deviceLabel}` : 'Block device'}
+        onClose={() => setBlocking(null)}
+        footer={
+          <>
+            <Button variant="secondary" className="min-h-14" onClick={() => setBlocking(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              className="min-h-14"
+              disabled={block.isPending}
+              onClick={() => {
+                if (!blocking?.clientDeviceId) return;
+                block.mutate({
+                  clientDeviceId: blocking.clientDeviceId,
+                  reason: blockReason.trim() || undefined,
+                  durationHours: blockDuration,
+                });
+              }}
+            >
+              Block device
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-slate-600">
+          Blocking signs this phone out and refuses new orders from it at this branch.
+        </p>
+        {blocking && (
+          <dl className="mt-3 space-y-1 text-sm text-slate-700">
+            <div>
+              <dt className="inline font-medium">Device: </dt>
+              <dd className="inline">{blocking.deviceLabel}</dd>
+            </div>
+            <div>
+              <dt className="inline font-medium">First appeared: </dt>
+              <dd className="inline">
+                {blocking.deviceFirstSeenAt
+                  ? new Date(blocking.deviceFirstSeenAt).toLocaleString()
+                  : 'This order'}
+              </dd>
+            </div>
+          </dl>
+        )}
+        <p className="mt-3 text-sm font-medium text-slate-700">Duration</p>
+        <div className="mt-1 flex flex-wrap gap-2">
+          {([1, 24, 168] as const).map((hours) => (
+            <button
+              key={hours}
+              type="button"
+              onClick={() => setBlockDuration(hours)}
+              className={`min-h-14 rounded-md border px-3 text-sm ${
+                blockDuration === hours
+                  ? 'border-slate-900 bg-slate-900 text-white'
+                  : 'border-slate-300 bg-white text-slate-700'
+              }`}
+            >
+              {hours === 1 ? '1 hour' : hours === 24 ? '24 hours' : '7 days'}
+            </button>
+          ))}
+        </div>
+        <label className="mt-3 block text-sm font-medium text-slate-700" htmlFor="block-reason">
+          Reason (optional)
+        </label>
+        <textarea
+          id="block-reason"
+          value={blockReason}
+          maxLength={200}
+          onChange={(event) => setBlockReason(event.target.value)}
           className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
         />
       </Dialog>

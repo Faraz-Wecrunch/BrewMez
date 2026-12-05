@@ -2,12 +2,13 @@ import type { CustomerMenu, DeviceSession } from '@brewmez/shared';
 import { createHash } from 'node:crypto';
 import { config } from '../../config.js';
 import { withTransaction } from '../../db/tx.js';
+import { logger } from '../../logger.js';
 import { ApiError } from '../../middleware/error.js';
 import { hashIp } from '../auth/session.js';
 import { getOrderingState } from './ordering.js';
 import * as repository from './repository.js';
 import { deviceLabelFromUserAgent, hashDeviceToken, newDeviceToken } from './session.js';
-import { checkSessionRate } from './session-limiter.js';
+import { checkSessionRate, noteBranchSessionCreated } from './session-limiter.js';
 
 function sessionData(row: repository.TableRow | repository.DeviceSessionRow): DeviceSession {
   return {
@@ -86,6 +87,10 @@ export async function createSession(input: {
       hardExpiresAt: new Date(now + table.deviceHardExpiryMin * 60_000),
     }),
   );
+
+  if (noteBranchSessionCreated(table.branchId)) {
+    logger.warn({ branchId: table.branchId }, 'more than 30 sessions created in one minute');
+  }
 
   return { kind: 'ok', token, data: sessionData(table) };
 }

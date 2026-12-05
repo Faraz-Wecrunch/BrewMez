@@ -259,4 +259,37 @@ describe('tenant isolation', () => {
       ),
     ).not.toContain(firstItem.itemId);
   });
+
+  it('blocks only devices in its own branch', async () => {
+    const first = await createTenant('floor');
+    const second = await createTenant('floor');
+    const table = await createTable(first.brandId, first.branchId, 'A1');
+    const qr = await testPool.query<{ qr_token: string }>(
+      'select qr_token from dining_tables where id = $1',
+      [table],
+    );
+    const clientDeviceId = 'device-tenant-block';
+    const session = await request(app)
+      .post('/api/c/session')
+      .set(CSRF_HEADERS)
+      .send({ qrToken: qr.rows[0]!.qr_token, clientDeviceId });
+    expect(session.status).toBe(200);
+    const cookie = (session.headers['set-cookie']?.[0] ?? '').split(';')[0]!;
+
+    const blocked = await second.agent
+      .post('/api/s/devices/block')
+      .set(CSRF_HEADERS)
+      .send({ clientDeviceId });
+    expect(blocked.status).toBe(200);
+
+    // The row lands in the second branch and the first device keeps working.
+    expect(
+      (
+        await testPool.query('select 1 from blocked_devices where branch_id = $1', [
+          first.branchId,
+        ])
+      ).rowCount,
+    ).toBe(0);
+    expect((await request(app).get('/api/c/menu').set('cookie', cookie)).status).toBe(200);
+  });
 });

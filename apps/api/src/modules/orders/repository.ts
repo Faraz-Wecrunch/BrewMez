@@ -450,6 +450,8 @@ export interface PendingOrderRow extends OrderRow {
   tableLabel: string;
   deviceSessionId: string | null;
   deviceLabel: string;
+  clientDeviceId: string | null;
+  deviceFirstSeenAt: Date | null;
   newDevice: boolean;
   minutesWaiting: number;
 }
@@ -461,6 +463,10 @@ export async function listPendingOrdersForBranch(
   const { rows } = await pool.query<PendingOrderRow>(
     `select ${STAFF_ORDER_FIELDS}, o.table_id as "tableId", t.label as "tableLabel",
        o.device_session_id as "deviceSessionId", coalesce(ds.label, 'Staff') as "deviceLabel",
+       ds.client_device_id as "clientDeviceId",
+       (select min(fs.created_at) from device_sessions fs
+        where fs.brand_id = o.brand_id and fs.branch_id = o.branch_id
+          and fs.client_device_id = ds.client_device_id) as "deviceFirstSeenAt",
        floor(extract(epoch from (now() - o.created_at)) / 60)::int as "minutesWaiting",
        (ts.id is not null and not exists (
          select 1 from orders accepted
@@ -1349,6 +1355,56 @@ export async function revokeTableDevices(
        and revoked_at is null and created_at <= now()
      returning id`,
     [brandId, branchId, tableId],
+  );
+  return rows.map((row) => row.id);
+}
+
+// ---------------------------------------------------------------------------
+// S6 block device (7.7, 11.2)
+// ---------------------------------------------------------------------------
+
+export async function upsertBlockedDevice(
+  client: PoolClient,
+  input: {
+    brandId: string;
+    branchId: string;
+    clientDeviceId: string;
+    reason: string | null;
+    blockedBy: string;
+    expiresAt: Date;
+  },
+): Promise<void> {
+  await client.query(
+    `insert into blocked_devices
+       (brand_id, branch_id, client_device_id, reason, blocked_by, expires_at)
+     values ($1, $2, $3, $4, $5, $6)
+     on conflict (branch_id, client_device_id) do update
+       set reason = excluded.reason, blocked_by = excluded.blocked_by,
+           expires_at = excluded.expires_at`,
+    [
+      input.brandId,
+      input.branchId,
+      input.clientDeviceId,
+      input.reason,
+      input.blockedBy,
+      input.expiresAt,
+    ],
+  );
+}
+
+/** A block also kills every live session of that client at this branch. */
+export async function revokeClientDevices(
+  client: PoolClient,
+  brandId: string,
+  branchId: string,
+  clientDeviceId: string,
+): Promise<string[]> {
+  const { rows } = await client.query<{ id: string }>(
+    `update device_sessions set revoked_at = now(), revoked_reason = 'device_blocked'
+     where brand_id = $1 and branch_id = $2 and client_device_id = $3
+       and revoked_at is null
+     returning id`,
+    [brandId, branchId, clientDeviceId],
   );
   return rows.map((row) => row.id);
 }

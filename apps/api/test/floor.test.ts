@@ -36,14 +36,22 @@ async function createShop(role: StaffRole = 'floor'): Promise<Shop> {
 }
 
 async function placePendingOrder(shop: Shop): Promise<string> {
+  return (await placePendingOrderWithDevice(shop)).orderId;
+}
+
+async function placePendingOrderWithDevice(
+  shop: Shop,
+  clientDeviceId = 'device-12345678',
+): Promise<{ orderId: string; clientDeviceId: string; cookie: string; qrToken: string }> {
   const qr = await testPool.query<{ qr_token: string }>(
     'select qr_token from dining_tables where id = $1',
     [shop.tableId],
   );
+  const qrToken = qr.rows[0]!.qr_token;
   const session = await request(app)
     .post('/api/c/session')
     .set(CSRF_HEADERS)
-    .send({ qrToken: qr.rows[0]!.qr_token, clientDeviceId: 'device-12345678' });
+    .send({ qrToken, clientDeviceId });
   expect(session.status).toBe(200);
   const cookie = (session.headers['set-cookie']?.[0] ?? '').split(';')[0]!;
 
@@ -57,7 +65,7 @@ async function placePendingOrder(shop: Shop): Promise<string> {
       paymentPref: 'table',
     });
   expect(order.status).toBe(201);
-  return order.body.data.id as string;
+  return { orderId: order.body.data.id as string, clientDeviceId, cookie, qrToken };
 }
 
 describe('floor approval (7.3)', () => {
@@ -340,6 +348,106 @@ describe('staff-entered orders (16.5)', () => {
       .send({ enabled: true });
     expect(resumed.status).toBe(200);
     expect((await shop.tenant.agent.get('/api/s/floor')).body.data.orderingEnabled).toBe(true);
+  });
+});
+
+describe('S6 block device (7.7)', () => {
+  it('shows the device id and first appearance on a pending order', async () => {
+    const shop = await createShop();
+    await placePendingOrderWithDevice(shop, 'device-s6-12345678');
+
+    const floor = await shop.tenant.agent.get('/api/s/floor');
+    expect(floor.status).toBe(200);
+    expect(floor.body.data.pending[0]).toMatchObject({
+      clientDeviceId: 'device-s6-12345678',
+      deviceFirstSeenAt: expect.any(String),
+    });
+  });
+
+  it('writes the block, revokes the sessions and refuses the next session create', async () => {
+    const shop = await createShop();
+    const placed = await placePendingOrderWithDevice(shop);
+
+    const blocked = await shop.tenant.agent
+      .post('/api/s/devices/block')
+      .set(CSRF_HEADERS)
+      .send({ clientDeviceId: placed.clientDeviceId, reason: 'Abuse', durationHours: 1 });
+    expect(blocked.status).toBe(200);
+    expect(blocked.body.data).toEqual({ ok: true });
+
+    const rows = await testPool.query<{ reason: string; minutes: number; blocked_by: string }>(
+      `select reason,
+              extract(epoch from (expires_at - now())) / 60 as minutes,
+              blocked_by
+       from blocked_devices where branch_id = $1 and client_device_id = $2`,
+      [shop.tenant.branchId, placed.clientDeviceId],
+    );
+    expect(rows.rows[0]!.reason).toBe('Abuse');
+    expect(Math.round(rows.rows[0]!.minutes)).toBe(60);
+    expect(rows.rows[0]!.blocked_by).toBe(shop.tenant.userId);
+
+    const sessions = await testPool.query<{ revoked_reason: string }>(
+      'select revoked_reason from device_sessions where client_device_id = $1',
+      [placed.clientDeviceId],
+    );
+    expect(sessions.rows).toEqual([{ revoked_reason: 'device_blocked' }]);
+
+    const audit = await testPool.query<{ action: string; meta: { durationHours: number } }>(
+      "select action, meta from audit_log where action = 'device.blocked'",
+    );
+    expect(audit.rows).toHaveLength(1);
+    expect(audit.rows[0]!.meta.durationHours).toBe(1);
+
+    const retry = await request(app)
+      .post('/api/c/session')
+      .set(CSRF_HEADERS)
+      .send({ qrToken: placed.qrToken, clientDeviceId: placed.clientDeviceId });
+    expect(retry.status).toBe(403);
+    expect(retry.body.error.code).toBe('device_blocked');
+  });
+
+  it('defaults to 24 hours and lets a manager block', async () => {
+    const shop = await createShop('manager');
+    const placed = await placePendingOrderWithDevice(shop);
+
+    const blocked = await shop.tenant.agent
+      .post('/api/s/devices/block')
+      .set(CSRF_HEADERS)
+      .send({ clientDeviceId: placed.clientDeviceId });
+    expect(blocked.status).toBe(200);
+
+    const rows = await testPool.query<{ minutes: number }>(
+      `select extract(epoch from (expires_at - now())) / 60 as minutes
+       from blocked_devices where client_device_id = $1`,
+      [placed.clientDeviceId],
+    );
+    expect(Math.round(rows.rows[0]!.minutes)).toBe(24 * 60);
+  });
+
+  it('bar and kitchen cannot block, and the body is validated', async () => {
+    const shop = await createShop();
+    const placed = await placePendingOrderWithDevice(shop);
+
+    for (const role of ['bar', 'kitchen'] as const) {
+      const tenant = await createTenant(role);
+      const denied = await tenant.agent
+        .post('/api/s/devices/block')
+        .set(CSRF_HEADERS)
+        .send({ clientDeviceId: placed.clientDeviceId });
+      expect(denied.status).toBe(403);
+    }
+
+    const badDuration = await shop.tenant.agent
+      .post('/api/s/devices/block')
+      .set(CSRF_HEADERS)
+      .send({ clientDeviceId: placed.clientDeviceId, durationHours: 2 });
+    expect(badDuration.status).toBe(400);
+
+    const unknownField = await shop.tenant.agent
+      .post('/api/s/devices/block')
+      .set(CSRF_HEADERS)
+      .send({ clientDeviceId: placed.clientDeviceId, branchId: shop.tenant.branchId });
+    expect(unknownField.status).toBe(400);
   });
 });
 

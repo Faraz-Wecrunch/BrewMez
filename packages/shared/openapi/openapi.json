@@ -2480,6 +2480,18 @@
                 "deviceLabel": {
                   "type": "string"
                 },
+                "clientDeviceId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "deviceFirstSeenAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "newDevice": {
                   "type": "boolean"
                 },
@@ -2506,6 +2518,8 @@
                 "tableLabel",
                 "deviceSessionId",
                 "deviceLabel",
+                "clientDeviceId",
+                "deviceFirstSeenAt",
                 "newDevice",
                 "minutesWaiting"
               ]
@@ -2833,6 +2847,18 @@
                     "deviceLabel": {
                       "type": "string"
                     },
+                    "clientDeviceId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "deviceFirstSeenAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "newDevice": {
                       "type": "boolean"
                     },
@@ -2859,6 +2885,8 @@
                     "tableLabel",
                     "deviceSessionId",
                     "deviceLabel",
+                    "clientDeviceId",
+                    "deviceFirstSeenAt",
                     "newDevice",
                     "minutesWaiting"
                   ]
@@ -2977,6 +3005,46 @@
         "required": [
           "data"
         ]
+      },
+      "BlockDeviceRequest": {
+        "type": "object",
+        "properties": {
+          "clientDeviceId": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "durationHours": {
+            "anyOf": [
+              {
+                "type": "number",
+                "enum": [
+                  1
+                ]
+              },
+              {
+                "type": "number",
+                "enum": [
+                  24
+                ]
+              },
+              {
+                "type": "number",
+                "enum": [
+                  168
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "clientDeviceId"
+        ],
+        "additionalProperties": false
       },
       "StationTicket": {
         "type": "object",
@@ -9668,6 +9736,8 @@
                         "tableLabel": "T4",
                         "deviceSessionId": "6d7e8f9a-0b1c-4d2e-8f3a-4b5c6d7e8f90",
                         "deviceLabel": "Phone",
+                        "clientDeviceId": "phone-abc12345",
+                        "deviceFirstSeenAt": "2026-12-03T07:15:00.000Z",
                         "newDevice": true,
                         "minutesWaiting": 2
                       }
@@ -10689,6 +10759,94 @@
         "responses": {
           "200": {
             "description": "Ordering state saved.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "ok": true
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body failed validation.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_failed",
+                    "message": "Invalid request"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid staff session.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Sign in required"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, or the password must be changed first.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "You do not have access to this action"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/s/devices/block": {
+      "post": {
+        "tags": [
+          "staff floor"
+        ],
+        "summary": "Block a customer device (S6)",
+        "description": "Section 7.7 and S6: writes blocked_devices for this branch and revokes every live session of that client device. A blocked device gets 403 device_blocked on the next session create.",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlockDeviceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Device blocked and its sessions revoked.",
             "content": {
               "application/json": {
                 "example": {

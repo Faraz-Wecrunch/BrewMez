@@ -445,9 +445,21 @@ export const floorPendingOrderSchema = orderSchema.extend({
   tableLabel: z.string(),
   deviceSessionId: z.uuid().nullable(),
   deviceLabel: z.string(),
+  /** S6 needs the id to block; staff-entered orders have no device. */
+  clientDeviceId: z.string().nullable(),
+  deviceFirstSeenAt: z.string().nullable(),
   newDevice: z.boolean(),
   minutesWaiting: z.number().int(),
 });
+
+export const blockDeviceRequestSchema = z
+  .object({
+    clientDeviceId: z.string().trim().min(8).max(128),
+    reason: z.string().trim().max(200).optional(),
+    /** S6 offers 1 hour, 24 hours or 7 days; 7.7 defaults to 24 hours. */
+    durationHours: z.union([z.literal(1), z.literal(24), z.literal(168)]).optional(),
+  })
+  .strict();
 
 export const floorTableSchema = z.object({
   id: z.uuid(),
@@ -519,6 +531,7 @@ export type FloorPendingOrder = z.infer<typeof floorPendingOrderSchema>;
 export type FloorTable = z.infer<typeof floorTableSchema>;
 export type FloorReadyTicket = z.infer<typeof floorReadyTicketSchema>;
 export type Floor = z.infer<typeof floorSchema>;
+export type BlockDeviceRequest = z.infer<typeof blockDeviceRequestSchema>;
 
 // ---------------------------------------------------------------------------
 // Tables and QR codes (section 8.3, screen A5)

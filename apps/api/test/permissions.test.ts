@@ -2,6 +2,8 @@ import cookieParser from 'cookie-parser';
 import express from 'express';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Action, StaffRole } from '@brewmez/shared';
+import { ACTIONS, can } from '@brewmez/shared';
 import { pool } from '../src/db/pool.js';
 import { errorHandler } from '../src/middleware/error.js';
 import { authenticate, requirePermission } from '../src/middleware/auth.js';
@@ -30,9 +32,14 @@ probe.get(
 probe.get('/owner-only', authenticate, requirePermission('audit.view'), (_req, res) => {
   res.json({ data: { ok: true } });
 });
+probe.get('/check/:action', authenticate, (req, res, next) => {
+  requirePermission(req.params.action as Action)(req, res, next);
+}, (_req, res) => {
+  res.json({ data: { ok: true } });
+});
 probe.use(errorHandler);
 
-async function cookieFor(role: 'owner' | 'manager' | 'floor' | 'bar'): Promise<string> {
+async function cookieFor(role: StaffRole): Promise<string> {
   const tenant = await createTenant(role);
   const login = await loginAgent(tenant.email, tenant.password);
   return sessionCookie(login.response);
@@ -63,5 +70,22 @@ describe('permission middleware', () => {
 
     expect((await request(probe).get('/menu-edit').set('cookie', bar)).status).toBe(403);
     expect((await request(probe).get('/owner-only').set('cookie', floor)).status).toBe(403);
+  });
+
+  it('matches the section 11.2 matrix for every staff role and action', async () => {
+    const roles: StaffRole[] = ['owner', 'manager', 'floor', 'bar', 'kitchen'];
+    const cookies = new Map<StaffRole, string>();
+    for (const role of roles) cookies.set(role, await cookieFor(role));
+
+    const staffActions = ACTIONS.filter(
+      (action) => action !== 'order.place' && action !== 'order.view_own',
+    );
+
+    for (const action of staffActions) {
+      for (const role of roles) {
+        const response = await request(probe).get(`/check/${action}`).set('cookie', cookies.get(role)!);
+        expect(response.status, `${role} / ${action}`).toBe(can(role, action) ? 200 : 403);
+      }
+    }
   });
 });

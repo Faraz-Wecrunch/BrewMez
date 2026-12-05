@@ -14,7 +14,8 @@
     "migrate": "tsx src/db/migrate.ts",
     "seed-pulse": "tsx scripts/seed-pulse.ts",
     "create-owner": "tsx scripts/create-owner.ts",
-    "reset-owner-password": "tsx scripts/reset-owner-password.ts"
+    "reset-owner-password": "tsx scripts/reset-owner-password.ts",
+    "rate-limits:check": "tsx scripts/check-rate-limits.ts"
   },
   "dependencies": {
     "@brewmez/shared": "*",

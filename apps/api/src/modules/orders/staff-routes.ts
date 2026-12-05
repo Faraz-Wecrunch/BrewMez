@@ -20,6 +20,19 @@ staffOrdersRouter.use(
   requirePermission('order.accept_reject'),
 );
 
+/** S6 is its own router so the route declares `device.block`, not the approval action. */
+export const staffDevicesRouter = Router();
+staffDevicesRouter.use(rejectPasswordChangePending, requirePermission('device.block'));
+
+staffDevicesRouter.post('/devices/block', async (req, res, next) => {
+  try {
+    await service.blockDevice(req.staff!, currentBranchId(req), req.body);
+    res.json({ data: { ok: true } });
+  } catch (error) {
+    next(error);
+  }
+});
+
 function idempotencyKey(header: string | undefined): string {
   const key = header?.trim();
   if (!key || key.length > 200) {
