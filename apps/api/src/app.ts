@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs';
+import { extname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import type { Request } from 'express';
@@ -67,6 +70,21 @@ app.use('/api/s', ticketsRouter);
 app.use('/api/s', staffOrdersRouter);
 app.use('/api/s', staffDevicesRouter);
 app.use('/api/s', staffEventsRouter);
+
+// One container serves the built web app (12.2). Without a build (dev, tests) the API 404s as before.
+const webDist =
+  process.env.WEB_DIST ?? fileURLToPath(new URL('../../web/dist/', import.meta.url));
+const webIndex = join(webDist, 'index.html');
+// Only production serves the built app, so a stale local dist never hides the API 404s in dev/tests.
+if ((config.nodeEnv === 'production' || process.env.WEB_DIST) && existsSync(webIndex)) {
+  app.use(express.static(webDist, { index: false }));
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    if (extname(req.path) || !req.accepts('html')) return next();
+    if (req.path === '/api' || req.path.startsWith('/api/') || req.path === '/healthz') return next();
+    res.sendFile(webIndex);
+  });
+}
 
 app.use(notFound);
 app.use(errorHandler);

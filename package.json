@@ -21,6 +21,14 @@
     "web:dev": "npm run dev -w @brewmez/web",
     "web:build": "npm run build -w @brewmez/web",
     "openapi:generate": "npm run openapi:generate -w @brewmez/shared",
-    "openapi:check": "npm run openapi:check -w @brewmez/shared"
+    "openapi:check": "npm run openapi:check -w @brewmez/shared",
+    "e2e": "playwright test",
+    "load:check": "node scripts/load-check.mjs",
+    "restore:check": "node scripts/restore-check.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/pg": "^8.23.1",
+    "pg": "^8.23.1"
   }
 }

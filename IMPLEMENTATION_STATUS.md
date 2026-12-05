@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-05 · Current chunk: 10 complete · Next: 11 (pilot readiness)
+Last updated: 2026-12-05 · Current chunk: 11 repo work complete, deploy and dry run pending · Next: 12 (pilot and fixes)
 
 ## Done
 
@@ -411,6 +411,61 @@ Last updated: 2026-12-05 · Current chunk: 10 complete · Next: 11 (pilot readin
 - `npm run typecheck`, `npm test`, `npm run openapi:check`, `npm run web:build`,
   `npm run rate-limits:check`, `npm run secret:scan` and `npm run security:audit` all pass.
 
+### Chunk 11 — pilot readiness
+
+- **Deployment image.** Multi-stage `Dockerfile` on `node:20-bookworm-slim`: install, build the web
+  bundle, then a runtime stage with `npm ci --omit=dev`. `tsx` moved from dev to API runtime
+  dependencies so `npm start` works in the slim image. `docker-entrypoint.sh` runs `npm run migrate`
+  unless `RUN_MIGRATIONS=false`; the container runs as the non-root `node` user, and a node-based
+  `HEALTHCHECK` calls `/healthz` (no curl in the image). `.dockerignore` keeps `node_modules`, `dist`, tests, e2e
+  output and `.git` out of the context. Not built on this machine: Docker Desktop's daemon is not
+  running, so the first real build is a deploy step.
+- **Static app from the API.** When `NODE_ENV=production` or `WEB_DIST` is set, the API serves
+  `apps/web/dist` and falls back to `index.html` for SPA routes, so one origin serves the app and the
+  API (no Vite proxy in production). `/api/*`, `/healthz` and paths with a file extension keep the
+  JSON 404. `test/static.test.ts` covers the served index, the SPA fallback and the API 404; tests
+  and dev do not need a build.
+- **Error tracking.** `@sentry/node` is optional: it initialises only when `SENTRY_DSN` is set
+  (`GIT_SHA` as release) and `errorHandler` reports 5xx exceptions. The web bundle initialises
+  `@sentry/browser` only when the build-time `VITE_SENTRY_DSN` is set. Both are no-ops without a DSN,
+  so tests and local runs need no account.
+- **PWA manifest.** `manifest.webmanifest` plus `icon.svg` and `icon-maskable.svg` (brand colour
+  `#1f2937`), linked from `index.html` with the theme colour, so the tablets can install the app to
+  the home screen. No service worker: R1 has no offline ordering and a cached menu would go stale;
+  the existing offline banner remains the fallback.
+- **Playwright pilot flows.** Root `@playwright/test`, `playwright.config.ts` and `e2e/` run three
+  serial flows against the `brewmez_e2e` database on API 3100 and Vite 5273: (1) order a latte with
+  oat milk, accept, prepare, serve and close with cash; (2) staff reject with a reason, the customer
+  reorders, a second order expires; (3) a second phone is flagged as a new device, then closing the
+  table ends both sessions. `apps/api/scripts/prepare-e2e.ts` drops, recreates, migrates and seeds
+  the e2e database as part of the API `webServer` command, because Playwright starts web servers
+  before `globalSetup`. The suite found a real bug: `TableBillPage` posted `close` with the table id
+  instead of the session id, so closing from the UI returned 404. Fixed to use
+  `bill.sessionId`; the three flows pass in ~40 s.
+- **Load check.** `npm run load:check` drives configurable virtual phones (default 50) at 20
+  orders/min with 20 staff SSE listeners against a running API, prints p50/p95/p99 per endpoint and
+  fails on p95 > 300 ms or unexpected errors. A short smoke run against the e2e API (3 phones,
+  6 orders/min, 15 s, 2 SSE) passed every endpoint: login 151 ms, session 67 ms, menu 65 ms,
+  order 50 ms, accept 20 ms p95, 16 SSE events, no disconnects. 304 responses from the menu ETag
+  count as success.
+- **Backups and restore.** `npm run restore:check` takes a `pg_dump`, restores it into a scratch
+  database, then compares row counts for every tenanted table and fails on a mismatch. Proven
+  locally against `brewmez` on 2026-12-05 (all counts matched). The runbook covers the scheduled
+  dump, retention and the weekly restore drill.
+- **Runbook.** `docs/pilot-runbook.md`: environments, first deploy, migrations and rollback, backups
+  and restore, Sentry and alerts, daily and weekly operations, the paper backup for the first week,
+  the staff training checklist, PWA install on the tablets, the dry-run script and the load check.
+- **CI.** `.github/workflows/ci.yml` runs typecheck, OpenAPI sync, tests, `npm audit --omit=dev`, the
+  secret scan, the web build and the Playwright suite on a PostgreSQL 16 service container. Lint is
+  skipped because the repo has no linter; adding one is a separate change (decision 65).
+- Tests: 154 API (up 3 for static serving) and 27 shared. `npm run typecheck`, `npm test`,
+  `npm run openapi:check`, `npm run web:build`, `npm run secret:scan`, `npm run security:audit`,
+  `npm run rate-limits:check`, `npm run e2e` (3 passed) and `npm run restore:check` all pass. No
+  migration.
+- **Not closed by code:** the staging/production deploy (host, domain, production owner password,
+  Sentry DSN and the Docker build) and the full-day dry run with 3 phones and 2 tablets need real
+  infrastructure and staff; both are written up in the runbook and tracked below.
+
 ### Section 11.11 pre-pilot checklist
 
 - [x] Cross-tenant test passes for every route — harness covers auth/session, menu, availability,
@@ -419,19 +474,25 @@ Last updated: 2026-12-05 · Current chunk: 10 complete · Next: 11 (pilot readin
 - [x] Cookies are httpOnly, Secure, SameSite=Lax in production — both cookies; Secure proven by test.
 - [x] CSP and HSTS headers present — helmet config plus header test.
 - [x] Rate limits verified with a script — `npm run rate-limits:check`, plus 429 tests.
-- [x] No secrets in the repository (secret scan clean) — `npm run secret:scan` (327 files).
+- [x] No secrets in the repository (secret scan clean) — `npm run secret:scan` (329 files).
 - [x] Logs contain no tokens or passwords — cookie/authorization/set-cookie redaction, no bodies.
-- [ ] Backups run and one restore tested — deploy-time step, owned by chunk 11.
-- [ ] Default owner password changed, seed credentials removed — seed reads `OWNER_PASSWORD` from
-      the environment and forces a change at first sign-in; the production password is set during
-      the chunk 11 deploy.
+- [x] Backups run and one restore tested — `npm run restore:check` proved pg_dump → pg_restore →
+      matching row counts against the dev database on 2026-12-05; the scheduled production dump is
+      the ops step in the runbook.
+- [ ] Default owner password changed, seed credentials removed — the seed no longer hardcodes an
+      owner password (`OWNER_PASSWORD` from the environment, forced change at first sign-in) and all
+      staff accounts get one-time passwords. The deployed production password is set with
+      `npm run create-owner` during the first deploy (runbook, "First deploy"); pending that deploy.
 
-## Next: chunk 11 (pilot readiness)
+## Next: chunk 12 (pilot and fixes)
 
-Dockerfile, staging and production deploy, backups with a restore test, error tracking, load check,
-PWA manifest, Playwright flows, runbook, paper backup and staff training notes. Done when a full-day
-dry run with 3 phones and 2 tablets passes. Load 12, 13. The two unchecked 11.11 rows above are
-part of this chunk.
+Run two weeks at Pulse. Log every issue in this file. Exit when the R1 acceptance criteria hold,
+then plan R2 from the real problems seen.
+
+Before the pilot starts, the ops-owned chunk 11 steps still have to happen: choose the host and
+domain, build and push the Docker image, set the production owner password and the Sentry DSN, turn
+on the scheduled backup, and pass the full-day dry run with 3 phones and 2 tablets
+(`docs/pilot-runbook.md`).
 
 ## Decisions that differ from the spec
 
@@ -461,8 +522,8 @@ part of this chunk.
 10. **Repo root is the working directory**, not a nested `coffee-platform/` folder.
 11. **5 staff, not 4** (owner update 2026-12-02, repeated in the seed doc). Nothing in the schema
     depends on the count.
-12. Shared source is imported as TypeScript (`exports: ./src/index.ts`). A real build for the
-    production image is a chunk 11 task.
+12. Shared source is imported as TypeScript (`exports: ./src/index.ts`). The production image still
+    runs it through `tsx` rather than compiling a shared package (decision 64).
 13. Seed rules from the canonical seed doc: "Piccolo", "Sandwich", Flavoured Latte seeded once under
     Hot Drinks, Wedges seeded as a kitchen item in Burgers and Magnetics, Cheese Foam is a Drink
     add-on (not Milk), Milk is excluded from the 8 drinks named in the doc, Drink add-ons skip V60,
@@ -615,8 +676,9 @@ part of this chunk.
     multi-instance upgrade path.
 60. **`react-router-dom` is 7.18.7** to clear the production audit (open-redirect and ReDoS
     advisories). The app only uses v6-compatible imports and no SSR or `redirect()`, so the upgrade
-    changed no screen code. The remaining vite/vitest/tinypool advisories are dev-only and move to
-    the chunk 11 dependency refresh.
+    changed no screen code. Chunk 11 leaves the vitest 2.x chain (vite, vite-node, tinypool, esbuild)
+    as-is: `npm audit --omit=dev` is clean, these are dev-only and never shipped, and vitest 3 is a
+    breaking test-runner upgrade. Do it as its own change, not inside the pilot-readiness diff.
 61. **The secret scan is a repo script until CI exists.** `scripts/secret-scan.mjs` checks tracked
     files for private keys, common token prefixes and tracked `.env` files; replace it with gitleaks
     in the chunk 11 pipeline.
@@ -626,6 +688,30 @@ part of this chunk.
     includes backups/restore and the production owner password, and section 14 puts backups in
     chunk 11. Chunk 10 closes every code/runtime row; the two deploy-time rows stay open and are
     carried into chunk 11.
+64. **The image runs the API through `tsx`.** Shared code is still imported as TypeScript
+    (decision 12), so a compiled shared package would need a build step and path rewrites in two
+    places. Moving `tsx` to API dependencies keeps one runtime path for dev and production;
+    `npm ci --omit=dev` installs it. The web bundle is the only build output.
+65. **CI does not lint.** No linter is installed or configured in the repo, and adding ESLint now
+    would fail on pre-existing style without catching a pilot bug that typecheck does not. The CI
+    gates are typecheck, OpenAPI sync, tests, production audit, secret scan, web build and e2e.
+    Add lint as its own change if the team wants it.
+66. **No service worker in the PWA.** The manifest and icons make the app installable, but
+    precaching the menu would serve stale prices and sold-out items. R1 has the offline banner;
+    offline ordering is not in scope.
+67. **Sentry stays optional.** Both SDKs no-op without a DSN, so tests, CI and a local run have no
+    account dependency. Set `SENTRY_DSN` on the API and `VITE_SENTRY_DSN` at web build time in the
+    deploy environment.
+68. **The e2e database is prepared inside the API `webServer` command.** Playwright starts web
+    servers before `globalSetup`, so a global setup that rebuilds `brewmez_e2e` would race the API
+    connection. `apps/api/scripts/prepare-e2e.ts` drops, migrates and seeds before `tsx` starts, and
+    the web server reuses that API on 3100 through the Vite proxy.
+69. **The API serves the built web app only in production or when `WEB_DIST` is set.** Dev keeps
+    the Vite proxy (decision 28); tests and CI without a web build still answer JSON, including the
+    404 for unknown `/api` paths.
+70. **The CI secret scan stays `scripts/secret-scan.mjs`** rather than gitleaks (decision 61's
+    plan). It runs on every push with no external binary, and the repo has no history rewrite
+    need. Swap it for gitleaks when history scanning or entropy rules are required.
 
 ## Owner answers (recorded 2026-12-04)
 
@@ -671,6 +757,8 @@ Each file is one transaction; revert in reverse order and only with the pilot st
   `branch_tax_rules`.
 - Chunk 10 added no migration; block device uses the existing `blocked_devices` and
   `device_sessions` tables.
+- Chunk 11 added no migration; deployment, static serving, Sentry, the manifest, e2e and the load
+  and restore scripts are code and docs only.
 
 ## Environment notes
 
@@ -680,14 +768,24 @@ Each file is one transaction; revert in reverse order and only with the pilot st
   stop the Windows service first if you prefer the container.
 - `.env` exists locally and is gitignored; `.env.example` is the template. `IP_HASH_SECRET` is a
   generated 64-hex-character value for dev only.
-- Local Node is 23; `engines` and the future Dockerfile use Node >= 20.11 (spec says Node 20).
+- Local Node is 23; `engines` and the Dockerfile use Node >= 20.11 (spec says Node 20).
 - **esbuild platform binaries** were missing because the first lockfile was written without
   optional dependencies. The lockfile was regenerated (`node_modules` and `package-lock.json`
   deleted, `npm install`): it now lists every `@esbuild/*` package for both esbuild 0.21.5 (vite)
   and 0.28.2 (tsx), so `npm install` on a fresh machine works. Chunk 4's note about a manual
   install is obsolete.
-- The web dev server must proxy `/api` to 3000 with the Origin rewrite (see decision 28); the API
-  alone on 3000 does not serve `apps/web/dist` yet.
+- The web dev server must proxy `/api` to 3000 with the Origin rewrite (see decision 28). For a
+  production-like local run, `npm run web:build` then start the API with `NODE_ENV=production`
+  (or `WEB_DIST=apps/web/dist`) and it serves the built app itself (decision 69).
+- **e2e** uses `brewmez_e2e` on API 3100 and Vite 5273; `prepare-e2e.ts` rebuilds it on every run,
+  so `npm run e2e` needs only the local Postgres superuser and a first-time
+  `npx playwright install chromium`.
+- **Docker** was not built here (Desktop daemon off). The first build is a deploy step; the
+  Dockerfile takes `GIT_SHA` and `SENTRY_DSN` as optional runtime env.
+- `npm run load:check` reads `BASE_URL`, `LOAD_QR_TOKEN`, `STAFF_EMAIL`, `STAFF_PASSWORD` and the
+  optional `LOAD_PHONES`, `LOAD_ORDER_RATE`, `LOAD_DURATION_MIN`, `LOAD_SSE`.
+  `npm run restore:check` reads `DATABASE_URL` (dumps it and restores to `<db>_restore_check`) and
+  the optional `PG_BIN` when pg_dump is not on `PATH`. Both are documented in the runbook.
 - The manual smoke run signed in as the seeded dev owner and changed its password from
   `change-this-password` to `pulse-pilot-2026`. Re-run `npm run seed-pulse` only to refill gaps; to
   reset the dev password use `npm run reset-owner-password -- owner@pulse.local`.
@@ -700,13 +798,17 @@ Each file is one transaction; revert in reverse order and only with the pilot st
 ```
 D:\Work\BrewMez\
   package.json  tsconfig.base.json  docker-compose.yml  .env.example  .gitignore  AGENTS.md
+  Dockerfile  docker-entrypoint.sh  .dockerignore  playwright.config.ts
   .opencode\skills\brewmez-chunk\SKILL.md
-  docs\pulse-seed-data.md
+  .github\workflows\ci.yml
+  scripts\  secret-scan.mjs  load-check.mjs  restore-check.mjs
+  e2e\  env.ts  helpers.ts  pilot.spec.ts
+  docs\  pulse-seed-data.md  pilot-runbook.md
   packages\shared\src\   money.ts  constants.ts  permissions.ts  index.ts
                             openapi\  schemas.ts  generate.ts  extend-zod.ts  generate.test.ts
   packages\shared\openapi\openapi.json
   apps\api\
-    scripts\  create-owner.ts  reset-owner-password.ts  seed-pulse.ts
+    scripts\  create-owner.ts  reset-owner-password.ts  seed-pulse.ts  prepare-e2e.ts
     src\  config.ts  env.ts  logger.ts  app.ts  main.ts  audit.ts  validation.ts
           db\  pool.ts  migrate.ts  tx.ts  migrations\001..007_*.sql
           middleware\  request-id.ts  error.ts  auth.ts  auth-device.ts  security.ts
@@ -725,9 +827,10 @@ D:\Work\BrewMez\
            auth.test.ts  menu.test.ts  seed.test.ts  permissions.test.ts  tenancy.test.ts
            scripts.test.ts  constraints.test.ts  health.test.ts  tables.test.ts
            staff.test.ts  settings.test.ts  customer.test.ts  orders.test.ts  floor.test.ts
-           tickets.test.ts  billing.test.ts
+           tickets.test.ts  billing.test.ts  static.test.ts
   apps\web\
     package.json  tsconfig.json  vite.config.ts  index.html
+    public\  manifest.webmanifest  icon.svg  icon-maskable.svg
     src\  main.tsx  App.tsx  styles.css
           lib\  api.ts  money.ts  session.ts  table.ts  customer-api.ts  online.ts
                  events.ts  sound.ts  tax.ts

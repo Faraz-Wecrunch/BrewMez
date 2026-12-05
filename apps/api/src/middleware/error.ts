@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/node';
 import type { ErrorRequestHandler, RequestHandler } from 'express';
 import { ERROR_HTTP, type ErrorCode } from '@brewmez/shared';
 import { logger } from '../logger.js';
@@ -47,6 +48,7 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, _next) => {
   }
 
   logger.error({ err: error, reqId: req.id }, 'unhandled error');
+  Sentry.captureException(error);
   res.status(500).json({
     error: { code: 'internal_error', message: 'Something went wrong' },
   });

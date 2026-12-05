@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@brewmez/shared": "*",
+    "@sentry/browser": "^11.23.0",
     "@tanstack/react-query": "^5.62.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

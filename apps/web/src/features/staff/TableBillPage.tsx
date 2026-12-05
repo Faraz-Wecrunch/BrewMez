@@ -76,7 +76,10 @@ export function TableBillPage() {
 
   const close = useMutation({
     mutationFn: (body: unknown) =>
-      api.post<{ sessionId: string; totalMinor: number }>(`/api/s/table-sessions/${id}/close`, body),
+      api.post<{ sessionId: string; totalMinor: number }>(
+        `/api/s/table-sessions/${bill.data?.sessionId}/close`,
+        body,
+      ),
     onSuccess: () => {
       invalidate();
       navigate('/staff/floor', { state: { toast: 'Table closed.' } });

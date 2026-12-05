@@ -13,12 +13,14 @@
     "test": "vitest run",
     "migrate": "tsx src/db/migrate.ts",
     "seed-pulse": "tsx scripts/seed-pulse.ts",
+    "prepare-e2e": "tsx scripts/prepare-e2e.ts",
     "create-owner": "tsx scripts/create-owner.ts",
     "reset-owner-password": "tsx scripts/reset-owner-password.ts",
     "rate-limits:check": "tsx scripts/check-rate-limits.ts"
   },
   "dependencies": {
     "@brewmez/shared": "*",
+    "@sentry/node": "^11.23.0",
     "argon2": "^0.45.2",
     "cookie-parser": "^1.4.7",
     "dotenv": "^16.4.7",
@@ -27,7 +29,8 @@
     "pg": "^8.13.1",
     "pino": "^9.5.0",
     "pino-http": "^10.3.0",
-    "qrcode": "^1.5.4"
+    "qrcode": "^1.5.4",
+    "tsx": "^4.19.2"
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.10",
@@ -37,7 +40,6 @@
     "@types/qrcode": "^1.5.6",
     "@types/supertest": "^6.0.2",
     "supertest": "^7.0.0",
-    "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8"
   }

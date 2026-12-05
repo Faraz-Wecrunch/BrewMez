@@ -1,8 +1,14 @@
+import * as Sentry from '@sentry/node';
 import { app } from './app.js';
 import { config } from './config.js';
 import { pool } from './db/pool.js';
 import { logger } from './logger.js';
 import { startOrderExpiryJob } from './modules/orders/expiry.js';
+
+// Error tracking is optional (12.2): without a DSN, capture calls are no-ops.
+if (config.sentryDsn) {
+  Sentry.init({ dsn: config.sentryDsn, environment: config.nodeEnv, tracesSampleRate: 0 });
+}
 
 const server = app.listen(config.port, () => {
   logger.info({ port: config.port, env: config.nodeEnv }, 'api listening');

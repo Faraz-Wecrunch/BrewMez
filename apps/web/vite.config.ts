@@ -2,16 +2,18 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
+// The API origin is also the CSRF Origin (section 11.4). E2E runs its own API on another port.
+const apiTarget = process.env.VITE_API_TARGET ?? 'http://localhost:3000';
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    port: 5173,
+    port: Number(process.env.VITE_PORT ?? 5173),
     proxy: {
       '/api': {
-        target: 'http://localhost:3000',
+        target: apiTarget,
         changeOrigin: true,
-        // The API compares Origin with PUBLIC_BASE_URL (section 11.4); the dev UI is on 5173.
-        headers: { origin: 'http://localhost:3000' },
+        headers: { origin: apiTarget },
       },
     },
   },
