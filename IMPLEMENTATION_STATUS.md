@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-05 · Current chunk: 11 repo work complete, deploy and dry run pending · Next: 12 (pilot and fixes)
+Last updated: 2026-12-07 · Current chunk: 11 repo work complete, deploy and dry run pending · Next: 12 (pilot and fixes)
 
 ## Done
 
@@ -500,6 +500,33 @@ Before the pilot starts, the ops-owned chunk 11 steps still have to happen: choo
 domain, build and push the Docker image, set the production owner password and the Sentry DSN, turn
 on the scheduled backup, and pass the full-day dry run with 3 phones and 2 tablets
 (`docs/pilot-runbook.md`).
+
+## Pilot log (chunk 12)
+
+Every issue seen during the two-week Pulse pilot goes in this table while it is fresh: date, who
+was on which screen, what happened, how bad, and what fixed it (or `open`). One row per order and
+one row per screen or device problem. Leave the table empty until the pilot starts; the acceptance
+list below is the exit condition.
+
+| Date | Screen / role | What happened | Severity | Fix / status |
+| --- | --- | --- | --- | --- |
+|  |  |  |  |  |
+
+Severity: `blocks` (orders cannot be taken), `hurts` (staff work around it), `cosmetic`.
+
+R1 acceptance (spec section 13) — tick when the pilot proves it:
+
+- [ ] A customer on a phone scans the table QR, orders a drink with size and options, and sees it
+      accepted and served.
+- [ ] Floor staff accept and reject from the tablet with the sound alert; bar and kitchen screens
+      show only their own items.
+- [ ] Floor can void a line, mark a table paid and close it; closing kills that table's device
+      sessions.
+- [ ] The owner can edit prices, mark sold out, add tables, print QR codes, add staff, and see Today.
+- [ ] All 11.11 checks and all 12.1 tests still pass at the end of the pilot.
+- [ ] Fewer than 1 percent of pilot orders failed for system reasons across the two weeks.
+
+Exit: every row above ticked, no `blocks` issue open, then write the R2 plan from the log.
 
 ## Decisions that differ from the spec
 
