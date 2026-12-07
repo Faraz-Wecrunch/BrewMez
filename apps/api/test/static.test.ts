@@ -1,12 +1,12 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import request from 'supertest';
 import { afterAll, describe, expect, it } from 'vitest';
 
-const dir = mkdtempSync(join(tmpdir(), 'brewmez-web-'));
+const dir = mkdtempSync(join(import.meta.dirname, '.tmp-web-'));
 writeFileSync(join(dir, 'index.html'), '<!doctype html><title>built web</title>');
-process.env.WEB_DIST = dir;
+// Relative on purpose: WEB_DIST is resolved from the repo root and res.sendFile needs an absolute path.
+process.env.WEB_DIST = join('apps/api/test', basename(dir));
 
 const { app } = await import('../src/app.js');
 const { pool } = await import('../src/db/pool.js');

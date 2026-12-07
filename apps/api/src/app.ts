@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import cookieParser from 'cookie-parser';
 import express from 'express';
@@ -72,8 +72,11 @@ app.use('/api/s', staffDevicesRouter);
 app.use('/api/s', staffEventsRouter);
 
 // One container serves the built web app (12.2). Without a build (dev, tests) the API 404s as before.
-const webDist =
-  process.env.WEB_DIST ?? fileURLToPath(new URL('../../web/dist/', import.meta.url));
+// WEB_DIST is resolved from the repo root so the value works from any cwd (npm run -w changes it).
+const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
+const webDist = process.env.WEB_DIST
+  ? resolve(repoRoot, process.env.WEB_DIST)
+  : join(repoRoot, 'apps/web/dist');
 const webIndex = join(webDist, 'index.html');
 // Only production serves the built app, so a stale local dist never hides the API 404s in dev/tests.
 if ((config.nodeEnv === 'production' || process.env.WEB_DIST) && existsSync(webIndex)) {

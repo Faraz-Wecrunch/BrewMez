@@ -7,35 +7,40 @@ description: Use at the start of every BrewMez session, and whenever asked "what
 
 Project root: `D:\Work\BrewMez`.
 
-## Required context
+## Start cheap
 
-Read these before deciding anything:
+The start-of-session report must cost roughly 2-3k tokens, not 100k. Read only these pieces:
 
-1. `IMPLEMENTATION_STATUS.md` — progress source of truth: Done, Next, decisions, open
-   questions, rollback notes, environment notes.
-2. `Coffee Ordering Platform Technical Spec (MVP First).md` — binding build spec:
-   - section 14 for the chunk list, each chunk's **Done when** and **Load** lines;
-   - section 16.13 for chunk additions;
-   - any section 16 item that names the chunk;
-   - only the numbered sections in that chunk's **Load** line.
-3. `docs/pulse-seed-data.md` — only when the chunk touches the menu, seed or branch settings
-   (chunk 3 onward).
+1. Run `npm run status`. It prints the header, the `## Next` block, the `## Open questions` block
+   and the pending chunk's line from spec section 14 (about 300 tokens). If the script is missing,
+   read those same pieces with `grep` plus a short offset.
+2. Add the `Load` sections and any `### 16.x` item that names the chunk.
+3. One evidence command (below).
 
-Do not read the whole spec when a few sections answer the question.
+Never read at the start:
+
+- `IMPLEMENTATION_STATUS.md` end to end. `## Done` is a long historical log; grep a chunk
+  heading only when you need to verify one claim.
+- The spec end to end. Read only the chunk's **Load** sections, by heading, when you build.
+- `package-lock.json`, `test-results/`, `node_modules`, the full `openapi.json`, or source files
+  just to get oriented.
+
+Files already in context are not read again.
 
 ## Detect the pending chunk
 
-1. Read the status header: `Last updated`, `Current chunk`, `Next`.
-2. Read `## Done`, `## Next`, `## Decisions that differ from the spec`, `## Open questions`.
-3. Read section 14 and find the pending chunk. Capture its title, **Done when** list and
-   **Load** list.
-4. Verify the status is not stale. Cheap evidence, no writes:
-   - `apps/api/src/db/migrations/` — highest migration number present.
-   - `packages/shared/openapi/openapi.json` and `packages/shared/src/openapi/` — contract state.
-   - files the chunk says it builds (for chunk 2, for example, `apps/api/src/modules/auth/`
-     and `apps/api/scripts/create-owner.ts`).
-   - root `package.json` scripts for the commands that must exist.
-5. If the status file and the repository disagree, report the drift. Do not silently trust
+1. Run `npm run status` and use its output as the state.
+2. Grep section 14 for the pending chunk. Capture its title, **Done when** list and **Load** list.
+3. Verify the status is not stale with one compact command, no writes:
+
+   ```powershell
+   git status --short
+   Get-ChildItem apps/api/src/modules -Name
+   ```
+
+   Also check the highest migration in `apps/api/src/db/migrations/` and that
+   `packages/shared/openapi/openapi.json` exists. Any deeper check waits until the build.
+4. If the status file and the repository disagree, report the drift. Do not silently trust
    either one, and ask before editing the status.
 
 ## Report before building
@@ -55,6 +60,7 @@ report briefly and proceed. Never start a later chunk early.
 
 ## While building
 
+- Read the chunk's **Load** sections now, one heading at a time, not the whole spec.
 - Follow the spec exactly. When it conflicts, use the decision recorded in
   `IMPLEMENTATION_STATUS.md` and log any new contradiction there.
 - Money is an integer in minor units everywhere. Prices are calculated on the server only.
@@ -63,6 +69,8 @@ report briefly and proceed. Never start a later chunk early.
   file when the schema changes.
 - Add every new endpoint to the OpenAPI registry, then run `npm run openapi:generate`.
 - Add or update tests for the chunk's **Done when** list.
+- Read a file only when you are about to change it; use `grep` and `read` with offsets instead of
+  loading whole files.
 
 ## Finish a chunk
 
@@ -75,6 +83,7 @@ report briefly and proceed. Never start a later chunk early.
 
 | Command | Purpose |
 | --- | --- |
+| `npm run status` | print only the current state: header, Next, open questions, pending chunk |
 | `npm run migrate` | apply pending migrations to the dev database |
 | `npm run typecheck` | typecheck every workspace |
 | `npm test` | run all tests (recreates `brewmez_test`) |

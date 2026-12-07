@@ -422,9 +422,11 @@ Last updated: 2026-12-05 · Current chunk: 11 repo work complete, deploy and dry
   running, so the first real build is a deploy step.
 - **Static app from the API.** When `NODE_ENV=production` or `WEB_DIST` is set, the API serves
   `apps/web/dist` and falls back to `index.html` for SPA routes, so one origin serves the app and the
-  API (no Vite proxy in production). `/api/*`, `/healthz` and paths with a file extension keep the
-  JSON 404. `test/static.test.ts` covers the served index, the SPA fallback and the API 404; tests
-  and dev do not need a build.
+  API (no Vite proxy in production). `WEB_DIST` is resolved from the repo root, so the `.env.example`
+  value works under `npm run -w` (whose cwd is `apps/api`) and from any other directory; without
+  that resolution `res.sendFile` rejected the relative path with a 500. `/api/*`, `/healthz` and
+  paths with a file extension keep the JSON 404. `test/static.test.ts` covers the served index, the
+  SPA fallback, the relative `WEB_DIST` and the API 404; tests and dev do not need a build.
 - **Error tracking.** `@sentry/node` is optional: it initialises only when `SENTRY_DSN` is set
   (`GIT_SHA` as release) and `errorHandler` reports 5xx exceptions. The web bundle initialises
   `@sentry/browser` only when the build-time `VITE_SENTRY_DSN` is set. Both are no-ops without a DSN,
@@ -452,6 +454,11 @@ Last updated: 2026-12-05 · Current chunk: 11 repo work complete, deploy and dry
   database, then compares row counts for every tenanted table and fails on a mismatch. Proven
   locally against `brewmez` on 2026-12-05 (all counts matched). The runbook covers the scheduled
   dump, retention and the weekly restore drill.
+- **README.** Root `README.md`: requirements, install (env + migrate + seed), the two-terminal dev
+  run, the production-like single-process run and the check commands, plus the seeded accounts and
+  how to reset their passwords, the table QR link format and where to find the links, and the
+  behaviour that surprises first-time users (separate sign-in screens, no public menu, ordering
+  pause, sound unlock).
 - **Runbook.** `docs/pilot-runbook.md`: environments, first deploy, migrations and rollback, backups
   and restore, Sentry and alerts, daily and weekly operations, the paper backup for the first week,
   the staff training checklist, PWA install on the tablets, the dry-run script and the load check.

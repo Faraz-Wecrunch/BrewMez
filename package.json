@@ -10,6 +10,7 @@
     "node": ">=20.11"
   },
   "scripts": {
+    "status": "node scripts/status.mjs",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "rate-limits:check": "npm run rate-limits:check -w @brewmez/api",
