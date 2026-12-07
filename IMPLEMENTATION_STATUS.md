@@ -427,6 +427,9 @@ Last updated: 2026-12-07 · Current chunk: 11 repo work complete, deploy and dry
   that resolution `res.sendFile` rejected the relative path with a 500. `/api/*`, `/healthz` and
   paths with a file extension keep the JSON 404. `test/static.test.ts` covers the served index, the
   SPA fallback, the relative `WEB_DIST` and the API 404; tests and dev do not need a build.
+  Production-mode smoke run on 2026-12-07 from the repo root: `/` and `/staff/floor` served the
+  built index, `/healthz` returned ok, `/api/nope` returned the JSON 404, and the hashed asset,
+  manifest and both icons loaded.
 - **Error tracking.** `@sentry/node` is optional: it initialises only when `SENTRY_DSN` is set
   (`GIT_SHA` as release) and `errorHandler` reports 5xx exceptions. The web bundle initialises
   `@sentry/browser` only when the build-time `VITE_SENTRY_DSN` is set. Both are no-ops without a DSN,
