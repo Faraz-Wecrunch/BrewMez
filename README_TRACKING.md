@@ -8,7 +8,7 @@ status file.
 | For | Read |
 | --- | --- |
 | Setup, accounts, running locally | [README.md](README.md) |
-| Detailed build log and 76 recorded decisions | [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) |
+| Detailed build log and 77 recorded decisions | [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) |
 | Binding specification | [Technical Spec](<Coffee Ordering Platform Technical Spec (MVP First).md>) |
 | Deploy, backups, training, dry run | [docs/pilot-runbook.md](docs/pilot-runbook.md) |
 | Pulse menu, prices, option rules | [docs/pulse-seed-data.md](docs/pulse-seed-data.md) |
@@ -49,6 +49,8 @@ The bugs found in the 2026-12-24 review are fixed; the list is in `IMPLEMENTATIO
       The CI job `image` does it on the next push.
 - [ ] **Buy a VPS and deploy.** The domain `brewmez.com` is registered. The files are in `deploy/`; follow
       [docs/deploy-hostinger-vps.md](docs/deploy-hostinger-vps.md).
+- [ ] **Or test for free first** on Northflank: [docs/deploy-northflank-free.md](docs/deploy-northflank-free.md).
+      Prepared on 2026-12-24, not deployed yet. Not for daily use by the café.
 - [ ] Set the production owner password. This is the only open box in the spec 11.11 checklist.
 - [ ] Set `SENTRY_DSN` and `VITE_SENTRY_DSN`; add an uptime monitor on `/healthz`.
 - [ ] Turn on the daily backup (`deploy/backup.sh`) and set its storage outside the server.
