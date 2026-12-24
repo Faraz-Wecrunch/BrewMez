@@ -19,6 +19,9 @@ RUN npm run web:build
 
 FROM node:20-bookworm-slim AS runtime
 ENV NODE_ENV=production
+# The API adds this host to the CSP so the browser can report errors to it.
+ARG VITE_SENTRY_DSN=
+ENV VITE_SENTRY_DSN=$VITE_SENTRY_DSN
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/shared/package.json packages/shared/
