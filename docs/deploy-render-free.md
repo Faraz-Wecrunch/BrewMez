@@ -18,7 +18,7 @@ Supabase also offers every table over a public web API. BrewMez does not use it,
 **before** the first start, in the SQL editor:
 
 ```sql
-revoke all on schema public from anon, authenticated;
+revoke all on schema public from public, anon, authenticated;
 alter default privileges for role postgres in schema public
   revoke all on tables from anon, authenticated;
 alter default privileges for role postgres in schema public
@@ -26,6 +26,8 @@ alter default privileges for role postgres in schema public
 alter default privileges for role postgres in schema public
   revoke all on functions from anon, authenticated;
 ```
+
+This project exists since 2026-12-24 (`mpqvmoazndjkjqtjuepn`), and the SQL above has been run on it.
 
 Then set a database password under Project Settings, Database, using letters and digits only. Under
 Connect, copy the **Session pooler** address (port 5432), put the password in it, and add this at the
