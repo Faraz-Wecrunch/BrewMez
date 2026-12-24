@@ -794,8 +794,9 @@ Exit: every row above ticked, no `blocks` issue open, then write the R2 plan fro
     database in spec 12.2, to keep the cost low. `deploy/` holds Caddy, the app, the database,
     encrypted backups and a tested restore. The app uses its own non-superuser role. Move to a managed
     database when more than one shop depends on it.
-77. **Northflank's free plan is the test environment** (`docs/deploy-northflank-free.md`), with the same
-    image and PostgreSQL 16. Customers use `order.brewmez.com`, so QR codes survive a later move.
+77. **The free test environment is Render plus Supabase** (`render.yaml`, `docs/deploy-render-free.md`),
+    because it needs no bank card. Same image; the database there is PostgreSQL 17 and its public web
+    API is closed. Customers use `order.brewmez.com`, so QR codes survive a later move.
 
 ## Owner answers (recorded 2026-12-04)
 
